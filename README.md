@@ -281,8 +281,8 @@ The sidebar shows the sync status: *Only on this device* (no Gist connected yet)
 A GitHub Actions workflow ([`.github/workflows/reminders.yml`](.github/workflows/reminders.yml)) runs on **weekdays at 10:27 and 12:57 Lagos time**. It reads your Gist, runs **the same engine** as the app, and messages you on Telegram:
 
 - Each run knows which schedule started it, so a late start never swaps the messages. A last call that starts after 2:00pm stays quiet; a morning message that starts after 2:00pm says the cut-off has passed.
-- **10:27**: what you need to do today and tomorrow (put savings in Fund 724, send to the MMF, request a withdrawal before 2:00pm…).
-- **12:57**: a last call, only if something is due today, about an hour before the cut-off.
+- **10:27**: what you need to do today and up to the next working day (put savings in Fund 724, send to the MMF, request a withdrawal before 2:00pm…). On a Friday that includes Monday.
+- **12:57**: a last call about an hour before the cut-off, when something is due today. On the last working day before a weekend or holiday it always comes, saying when money sent after 2:00pm starts earning and what the wait costs on every ₦1,000,000.
 - It stays quiet when nothing is due.
 
 ### Setup
