@@ -48,10 +48,12 @@ src/
 │   ├── simulate.ts    day-by-day run of the plan through one product (incl. bill routing)
 │   ├── pots.ts        the REAL value of each pot, from logged transactions
 │   ├── derive.ts      everything the menus show, from one call: derive(state, now)
+│   ├── describe.ts    the next move in plain English
+│   ├── reminder.ts    the Telegram message (used by scripts/remind.ts)
 │   ├── format.ts      ₦ and date formatting
 │   ├── holidays.ts    Nigerian public holidays (public data)
 │   └── sample.ts      a FICTIONAL plan for tests and the first-run demo
-├── store/             React state: reducer, change log + undo, local cache, Gist sync
+├── store/             reducer.ts (change log + undo), local.ts, gist.ts, StoreContext.tsx, useStore.ts
 ├── pages/             Today, Compare, Plan, Pots, Settings
 ├── components/        shared antd-based parts (TransactionModal, StatCard, InterestChart…)
 └── theme/             antd theme tokens (Night Ledger palette)
