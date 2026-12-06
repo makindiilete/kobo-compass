@@ -85,8 +85,17 @@ export interface SimResult {
 
 /** The date and amount a flow counts with: what really happened, else the plan. */
 export function effective(flow: Flow): { date: IsoDate; amount: Kobo } {
-  if (flow.status === 'done' && flow.actual) return { date: flow.actual.date, amount: flow.actual.amount }
+  if (flow.status === 'done' && flow.actual) {
+    // Parked income still joins the plan on its planned date.
+    return { date: flow.actual.parked ? flow.date : flow.actual.date, amount: flow.actual.amount }
+  }
   return { date: flow.date, amount: flow.amount }
+}
+
+/** The day income that arrives early starts waiting in Fund 724, if it does. */
+export function parkedFrom(flow: Flow): IsoDate | undefined {
+  if (flow.status === 'done') return flow.actual?.parked ? flow.actual.date : undefined
+  return flow.arrivesOn
 }
 
 const isIn = (f: Flow) => f.kind === 'income' || f.kind === 'return'
@@ -278,21 +287,24 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
     const parked = new Map<string, Park>()
     for (const f of ins) {
       const eff = effective(f)
-      if (f.arrivesOn && f.arrivesOn < g.date && f.status !== 'done' && product !== 'fund724') {
-        const from = cal.valueDate(f.arrivesOn, undefined, s.cutoff)
+      const arrival = parkedFrom(f)
+      const time = f.status === 'done' ? f.actual?.time : undefined
+      if (arrival && arrival < g.date && product !== 'fund724') {
+        const from = cal.valueDate(arrival, time, s.cutoff)
         const park: Park = { id: f.id, principal: 0, accrued: 0, from, until: investDate, label: f.reason }
         parked.set(f.id, park)
-        at(f.arrivesOn, 1, () => {
+        at(arrival, 1, () => {
           park.principal = eff.amount
           parks.push(park)
-          push({ date: f.arrivesOn!, kind: 'park', label: `Park ${f.reason} in Fund 724`, amount: eff.amount, place: 'fund724', flowId: f.id, note: `Until ${shortDate(investDate)}, when it joins ${productLabel[product]}`, action: true })
+          push({ date: arrival, kind: 'park', status: f.status === 'done' ? 'done' : 'planned', label: `Park ${f.reason} in Fund 724`, amount: eff.amount, place: 'fund724', flowId: f.id, note: `Until ${shortDate(investDate)}, when it joins ${productLabel[product]}`, action: true })
         })
-      } else if (f.arrivesOn && f.arrivesOn < g.date && product === 'fund724' && f.status !== 'done') {
-        at(cal.onOrAfter(f.arrivesOn), 1, () => {
+      } else if (arrival && arrival < g.date && product === 'fund724') {
+        const from = cal.valueDate(arrival, time, s.cutoff)
+        at(from, 1, () => {
           f724Principal += eff.amount
-          push({ date: cal.onOrAfter(f.arrivesOn!), kind: 'income', label: f.reason, amount: eff.amount, place: 'fund724', flowId: f.id, action: false })
+          push({ date: from, kind: 'income', label: f.reason, amount: eff.amount, place: 'fund724', flowId: f.id, action: false })
         })
-        parked.set(f.id, { id: f.id, principal: 0, accrued: 0, from: f.arrivesOn, until: g.date, label: f.reason })
+        parked.set(f.id, { id: f.id, principal: 0, accrued: 0, from, until: g.date, label: f.reason })
       }
     }
 

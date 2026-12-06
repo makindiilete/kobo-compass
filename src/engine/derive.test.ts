@@ -93,3 +93,20 @@ describe('the 2:00pm banner', () => {
     expect(b.idleDays).toBe(3)
   })
 })
+
+describe('logging the parked salary', () => {
+  it('keeps it parked until January instead of investing it on the 24th', () => {
+    const s = sampleState()
+    s.pots.push({ id: 'p-park', name: 'Fund 724 · Salary parking', product: 'fund724', inPlan: true })
+    const dec = s.flows.find((f) => f.id === 's-dec')!
+    dec.status = 'done'
+    dec.actual = { date: '2026-12-24', time: '09:00', amount: dec.amount, parked: true }
+    s.txns.push({ id: 't-park', potId: 'p-park', type: 'deposit', date: '2026-12-24', time: '09:00', amount: dec.amount, settles: 's-dec' })
+    const d = derive(s, at('2026-12-24T10:00:00Z'))
+    const park = d.sim.ledger.find((r) => r.kind === 'park')!
+    expect(park.status).toBe('done')
+    expect(d.sim.bills.find((b) => b.flowId === 's-fees1')!.fromParked).toBe(250_000_00)
+    expect(d.sim.ledger.some((r) => r.kind === 'invest' && r.date === '2027-01-04')).toBe(true)
+    expect(d.planVsReality.status).toBe('on track')
+  })
+})

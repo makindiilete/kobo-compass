@@ -34,7 +34,13 @@ export interface Flow {
   reason: string
   status: FlowStatus
   /** Set when done: what really happened. Projections use these over the plan. */
-  actual?: { date: IsoDate; time?: string; amount: Kobo }
+  actual?: {
+    date: IsoDate
+    time?: string
+    amount: Kobo
+    /** True when income that arrives early was parked in Fund 724 (it is still invested on `date`). */
+    parked?: boolean
+  }
   /** For `return`: the `takeOut` it pays back. */
   linksTo?: string
   /** Groups repeats (e.g. every school-fees bill) so they share one name. */

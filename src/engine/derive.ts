@@ -2,7 +2,7 @@ import { daysBetween, monthEnds, WorkCalendar } from './calendar'
 import { naira, shortDate } from './format'
 import { valuePots, type PotView } from './pots'
 import { rateOn, dailyInterest } from './rates'
-import { effective, simulate, type BillPlan, type LedgerRow, type SimResult } from './simulate'
+import { effective, parkedFrom, simulate, type BillPlan, type LedgerRow, type SimResult } from './simulate'
 import type { Flow, IsoDate, Kobo, Product, State } from './types'
 
 /**
@@ -157,7 +157,8 @@ export function planVsReality(state: State, today: IsoDate): PlanVsReality {
   const pending: Flow[] = []
   for (const f of state.flows) {
     if (f.status === 'cancelled') continue
-    const date = effective(f).date
+    // Salary parked in Fund 724 counts from the day it arrives.
+    const date = parkedFrom(f) ?? effective(f).date
     if (date > today) continue
     // The plan's amount, on the day it really happened: interest and rates never count.
     planned += sign(f) * f.amount
