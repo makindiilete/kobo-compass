@@ -59,6 +59,10 @@ export function WhatIfDrawer({ open, onClose }: { open: boolean; onClose(): void
     form.resetFields()
   }
 
+  const amountLabel = { monthly: mode === 'add' ? 'Extra to save each month' : 'Save this much each month', in: 'Money in, once', out: 'Money out, once', rate: '' }[kind]
+  const setNote = mode === 'set' ? '; later months may be higher, and setting replaces them too' : ''
+  const amountHint = kind === 'monthly' && currentMonthly > 0 ? `Your saved plan: ${naira(currentMonthly)} a month now${setNote}.` : undefined
+
   const applyAndClose = () => {
     whatIf.apply()
     onClose()
@@ -120,8 +124,8 @@ export function WhatIfDrawer({ open, onClose }: { open: boolean; onClose(): void
           {(kind === 'monthly' || kind === 'in' || kind === 'out') && (
             <Form.Item
               name="amount"
-              label={kind === 'monthly' ? (mode === 'add' ? 'Extra to save each month' : 'Save this much each month') : kind === 'in' ? 'Money in, once' : 'Money out, once'}
-              extra={kind === 'monthly' && currentMonthly > 0 ? `Your saved plan: ${naira(currentMonthly)} a month now${mode === 'set' ? '; later months may be higher, and setting replaces them too' : ''}.` : undefined}
+              label={amountLabel}
+              extra={amountHint}
               rules={[{ required: true, message: 'Enter an amount' }, { type: 'number', min: 1, message: 'Enter an amount above ₦0' }]}
             >
               {money}
