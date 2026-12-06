@@ -2,7 +2,7 @@ import { App, Button, DatePicker, Drawer, Flex, Form, Input, InputNumber, Popcon
 import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
 import { PRODUCT_NAMES, PRODUCTS } from '../engine/derive'
-import { fromKobo, naira, toKobo } from '../engine/format'
+import { naira, toKobo } from '../engine/format'
 import type { Product } from '../engine/types'
 import { useStore } from '../store/useStore'
 import { monthlySavings, oneOff, rateFrom } from '../store/whatIf'
@@ -14,6 +14,7 @@ import { formatNaira, parseNaira } from './moneyInput'
 type Kind = 'monthly' | 'in' | 'out' | 'rate'
 
 interface Values {
+  mode?: 'add' | 'set'
   amount?: number
   from?: Dayjs
   until?: Dayjs
@@ -37,6 +38,7 @@ export function WhatIfDrawer({ open, onClose }: { open: boolean; onClose(): void
   const phone = useIsPhone()
   const [kind, setKind] = useState<Kind>('monthly')
   const [form] = Form.useForm<Values>()
+  const mode = Form.useWatch('mode', form) ?? 'add'
   const steps = whatIf.steps ?? []
   // What your saved plan puts away each month now, to start from.
   const series = real.state.flows.filter((f) => f.kind === 'income' && f.seriesId && f.status === 'planned')
@@ -45,7 +47,7 @@ export function WhatIfDrawer({ open, onClose }: { open: boolean; onClose(): void
   const onFinish = (v: Values) => {
     const step =
       kind === 'monthly'
-        ? monthlySavings(state, toKobo(v.amount!), v.from!.format('YYYY-MM'), v.until?.format('YYYY-MM'))
+        ? monthlySavings(state, toKobo(v.amount!), v.from!.format('YYYY-MM'), v.until?.format('YYYY-MM'), v.mode)
         : kind === 'rate'
           ? rateFrom(v.product!, PRODUCT_NAMES[v.product!], v.rate!, v.date!.format('YYYY-MM-DD'))
           : oneOff(kind, v.reason!.trim(), toKobo(v.amount!), v.date!.format('YYYY-MM-DD'))
@@ -102,13 +104,24 @@ export function WhatIfDrawer({ open, onClose }: { open: boolean; onClose(): void
           form={form}
           layout="vertical"
           onFinish={onFinish}
-          initialValues={{ amount: kind === 'monthly' ? fromKobo(currentMonthly) : undefined, from: dayjs(), date: dayjs(), product: state.settings.plan }}
+          initialValues={{ mode: 'add', from: dayjs(), date: dayjs(), product: state.settings.plan }}
         >
+          {kind === 'monthly' && (
+            <Form.Item name="mode" label="Change each month by">
+              <Segmented
+                block
+                options={[
+                  { value: 'add', label: 'Adding to it' },
+                  { value: 'set', label: 'Setting it to' },
+                ]}
+              />
+            </Form.Item>
+          )}
           {(kind === 'monthly' || kind === 'in' || kind === 'out') && (
             <Form.Item
               name="amount"
-              label={kind === 'monthly' ? 'Save this much each month' : kind === 'in' ? 'Money in, once' : 'Money out, once'}
-              extra={kind === 'monthly' && currentMonthly > 0 ? `Your saved plan: ${naira(currentMonthly)} a month.` : undefined}
+              label={kind === 'monthly' ? (mode === 'add' ? 'Extra to save each month' : 'Save this much each month') : kind === 'in' ? 'Money in, once' : 'Money out, once'}
+              extra={kind === 'monthly' && currentMonthly > 0 ? `Your saved plan: ${naira(currentMonthly)} a month now${mode === 'set' ? '; later months may be higher, and setting replaces them too' : ''}.` : undefined}
               rules={[{ required: true, message: 'Enter an amount' }, { type: 'number', min: 1, message: 'Enter an amount above ₦0' }]}
             >
               {money}

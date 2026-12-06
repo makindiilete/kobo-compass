@@ -9,13 +9,23 @@ const now = new Date('2026-12-06T09:00:00Z')
 
 describe('what-if', () => {
   const real = sampleState()
-  const step = monthlySavings(real, 900_000_00, '2026-12')
+  const step = monthlySavings(real, 500_000_00, '2026-12')
 
-  it('changes only the planned monthly savings in range', () => {
-    const changed = step.actions.map((a) => (a.type === 'saveFlow' ? a.flow : undefined))
-    expect(changed.length).toBeGreaterThan(0)
-    expect(changed.every((f) => f && f.status === 'planned' && f.kind === 'income' && f.amount === 900_000_00)).toBe(true)
-    expect(changed.some((f) => f?.id === 's-nov')).toBe(false) // done in November: untouched
+  it('adds to each planned monthly saving in range by default', () => {
+    for (const a of step.actions) {
+      if (a.type !== 'saveFlow') throw new Error('expected saveFlow')
+      const before = real.flows.find((f) => f.id === a.flow.id)!
+      expect(before.status).toBe('planned')
+      expect(a.flow.amount).toBe(before.amount + 500_000_00)
+    }
+    expect(step.actions.length).toBeGreaterThan(0)
+    expect(step.actions.some((a) => a.type === 'saveFlow' && a.flow.id === 's-nov')).toBe(false) // done in November: untouched
+  })
+
+  it('can set each month to an amount instead, within a range', () => {
+    const set = monthlySavings(real, 900_000_00, '2027-01', '2027-03', 'set')
+    expect(set.actions.length).toBe(3)
+    expect(set.actions.every((a) => a.type === 'saveFlow' && a.flow.amount === 900_000_00)).toBe(true)
   })
 
   it('saving more earns more and leaves more saved', () => {

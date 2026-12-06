@@ -103,7 +103,7 @@ Want to see what happens before you decide? Press **What if…** (sidebar on a l
 
 | Trial | Example |
 |---|---|
-| **Monthly** | Save ₦1,070,000 a month instead of ₦570,000, from Dec 2026 (optionally until a month) |
+| **Monthly** | *Adding to it:* save ₦500,000 more each month from Dec 2026 (₦570,000 → ₦1,070,000; later, larger months grow by ₦500,000 too). *Setting it to:* every month in the range becomes one amount. Optionally until a month |
 | **In once** | Contract gig: +₦500,000 on 28 Dec |
 | **Out once** | New laptop: −₦900,000 on 15 Jan |
 | **Rate** | GT MMF at 15% from 1 Feb |

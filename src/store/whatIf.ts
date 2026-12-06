@@ -17,10 +17,11 @@ export function isPlanAction(action: Action): action is PlanAction {
 }
 
 /**
- * Save a different amount each month: every planned monthly savings entry that arrives
- * in [from, until] (months, `YYYY-MM`) is changed to `amount`. Done entries stay as they were.
+ * Save a different amount each month: every planned monthly savings entry that arrives in
+ * [from, until] (months, `YYYY-MM`) gets `amount` more (`add`), or becomes `amount` (`set`).
+ * Done entries stay as they were.
  */
-export function monthlySavings(state: State, amount: Kobo, from: string, until?: string): WhatIfStep {
+export function monthlySavings(state: State, amount: Kobo, from: string, until?: string, mode: 'add' | 'set' = 'add'): WhatIfStep {
   const series = savingsSeries(state)
   const inRange = (f: Flow) => {
     const month = (f.arrivesOn ?? f.date).slice(0, 7)
@@ -28,9 +29,9 @@ export function monthlySavings(state: State, amount: Kobo, from: string, until?:
   }
   const actions: PlanAction[] = state.flows
     .filter((f) => f.kind === 'income' && f.status === 'planned' && f.seriesId === series && inRange(f))
-    .map((f) => ({ type: 'saveFlow', flow: { ...f, amount } }))
+    .map((f) => ({ type: 'saveFlow', flow: { ...f, amount: mode === 'add' ? f.amount + amount : amount } }))
   const span = until ? `${monthLabel(`${from}-01`)} to ${monthLabel(`${until}-01`)}` : `from ${monthLabel(`${from}-01`)}`
-  return { id: newId('w'), label: `Save ${naira(amount)} a month ${span}`, actions }
+  return { id: newId('w'), label: mode === 'add' ? `Save ${naira(amount)} more a month ${span}` : `Save ${naira(amount)} a month ${span}`, actions }
 }
 
 /** Money in or out once, on a date. */
