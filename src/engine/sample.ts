@@ -9,15 +9,15 @@ import type { Flow, State } from './types'
 export function sampleState(): State {
   const N = (naira: number) => naira * 100
   const flows: Flow[] = [
-    { id: 's-nov', kind: 'income', amount: N(400_000), date: '2026-11-27', reason: 'November salary', status: 'done', actual: { date: '2026-11-27', amount: N(400_000) }, lockedIn: { product: 'piggyvest', until: '2027-01-01' }, seriesId: 'salary' },
+    { id: 's-nov', kind: 'income', amount: N(400_000), date: '2026-11-27', reason: 'November savings', status: 'done', actual: { date: '2026-11-27', amount: N(400_000) }, lockedIn: { product: 'piggyvest', until: '2027-01-01' }, seriesId: 'savings' },
     { id: 's-start', kind: 'income', amount: N(5_500_000), date: '2026-12-01', reason: 'Starting savings', status: 'done', actual: { date: '2026-12-01', amount: N(5_500_000) } },
     { id: 's-out', kind: 'takeOut', amount: N(500_000), date: '2026-12-01', reason: 'Holiday trip', status: 'done', actual: { date: '2026-12-01', amount: N(500_000) } },
     { id: 's-back', kind: 'return', amount: N(500_000), date: '2027-01-02', reason: 'Holiday money back', status: 'planned', linksTo: 's-out' },
-    { id: 's-dec', kind: 'income', amount: N(400_000), date: '2027-01-02', arrivesOn: '2026-12-24', reason: 'December salary', status: 'planned', seriesId: 'salary' },
+    { id: 's-dec', kind: 'income', amount: N(400_000), date: '2027-01-02', arrivesOn: '2026-12-24', reason: 'December savings', status: 'planned', seriesId: 'savings' },
     { id: 's-fees1', kind: 'bill', amount: N(250_000), date: '2027-01-02', reason: 'School fees', status: 'planned', seriesId: 'fees' },
   ]
   for (let m = 1; m <= 12; m += 1) {
-    flows.push({ id: `s-sal-${m}`, kind: 'income', amount: N(400_000), date: monthEnd(2027, m), reason: 'Salary', status: 'planned', seriesId: 'salary' })
+    flows.push({ id: `s-sal-${m}`, kind: 'income', amount: N(400_000), date: monthEnd(2027, m), reason: 'Monthly savings', status: 'planned', seriesId: 'savings' })
   }
   flows.push(
     { id: 's-rent', kind: 'bill', amount: N(3_000_000), date: '2027-06-30', reason: 'Rent', status: 'planned' },

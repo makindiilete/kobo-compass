@@ -250,7 +250,7 @@ function PotModal({ open, pot, onClose }: { open: boolean; pot?: Pot; onClose():
         }}
       >
         <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: 'Give the pot a name' }]}>
-          <Input placeholder="e.g. Fund 724 · Salary parking" maxLength={50} />
+          <Input placeholder="e.g. Fund 724 · Savings" maxLength={50} />
         </Form.Item>
         <Form.Item name="product" label="Product" rules={[{ required: true }]}>
           <Select disabled={Boolean(pot)} options={(Object.keys(PRODUCT_LABEL) as Product[]).map((p) => ({ value: p, label: PRODUCT_LABEL[p] }))} />

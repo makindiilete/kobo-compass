@@ -30,7 +30,7 @@ Live: **https://makindiilete.github.io/kobo-compass/** · installable on your ph
 
 ## 1. What it does
 
-You put money in (salary, a lump sum), you take money out (school fees, rent, a building), and you choose where it sits in between. Kobo Compass:
+You put money in (the part of your salary you save each month, a lump sum), you take money out (school fees, rent, a building), and you choose where it sits in between. Kobo Compass:
 
 - **tells you what to do next and when**, down to "before 2:00pm on Thursday";
 - **routes every bill**: from money parked in Fund 724 first, then money coming in that day, then a withdrawal request sent 2 working days early;
@@ -144,16 +144,16 @@ interest for one day = balance × yearly rate ÷ 365
 
 **Break-even**: PiggyVest's rate after tax (16% × 0.9 = 14.4%). The MMF and Fund 724 must beat it.
 
-### 4.3 Salary that arrives early: parking
+### 4.3 Savings that arrive early: waiting in Fund 724
 
-If income arrives before its plan date (salary on the 24th, invested on the plan date), it **waits in Fund 724** and earns there. On the plan date, bills are paid from it first, and the rest plus its interest joins your plan's product on the next working day.
+If income arrives before its plan date (your monthly savings on the 24th, invested on the plan date), it **waits in Fund 724** and earns there. On the plan date, bills are paid from it first, and the rest plus its interest joins your plan's product on the next working day.
 
 ### 4.4 Paying bills
 
 Each bill is paid in this order:
 
 ```
- 1. money parked in Fund 724      (green: "Paid from your parked salary")
+ 1. money parked in Fund 724      (green: "Paid from your savings waiting in Fund 724")
  2. money coming in that same day (green: "Paid from the money coming in that day")
  3. a request from the product    (lime:  "Request ₦X by Mon 28 Jun, before 2:00pm")
 ```
@@ -197,7 +197,7 @@ Defined in [`src/engine/types.ts`](src/engine/types.ts). Money is always **integ
                 "overflowRoundTo": 1000000, "piggyvestTaxPercent": 10, "fund724InstantLimit": 100000000 },
   "flows": [   // the plan: every planned or done money move
     { "id": "s-dec", "kind": "income", "amount": 40000000, "date": "2027-01-02",
-      "arrivesOn": "2026-12-24", "reason": "December salary", "status": "planned" },
+      "arrivesOn": "2026-12-24", "reason": "December savings", "status": "planned" },
     { "id": "s-back", "kind": "return", "amount": 50000000, "date": "2027-01-02", "linksTo": "s-out",
       "reason": "Holiday money back", "status": "done",
       "actual": { "date": "2026-12-06", "time": "11:00", "amount": 50000000 } }
@@ -255,7 +255,7 @@ The sidebar shows the sync status: *Only on this device* (no Gist connected yet)
 A GitHub Actions workflow ([`.github/workflows/reminders.yml`](.github/workflows/reminders.yml)) runs on **weekdays at 10:27 and 12:57 Lagos time**. It reads your Gist, runs **the same engine** as the app, and messages you on Telegram:
 
 - Each run knows which schedule started it, so a late start never swaps the messages. A last call that starts after 2:00pm stays quiet; a morning message that starts after 2:00pm says the cut-off has passed.
-- **10:27**: what you need to do today and tomorrow (park salary, send to the MMF, request a withdrawal before 2:00pm…).
+- **10:27**: what you need to do today and tomorrow (put savings in Fund 724, send to the MMF, request a withdrawal before 2:00pm…).
 - **12:57**: a last call, only if something is due today, about an hour before the cut-off.
 - It stays quiet when nothing is due.
 

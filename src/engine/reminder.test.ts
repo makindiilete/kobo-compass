@@ -9,10 +9,10 @@ describe('Telegram reminder', () => {
     expect(reminderMessage(s, derive(s, new Date('2026-12-10T09:27:00Z')), 'morning', '10:27')).toBeUndefined()
   })
 
-  it('on Thu 24 Dec reminds you to park the salary before 2pm', () => {
+  it('on Thu 24 Dec reminds you to park the savings before 2pm', () => {
     const s = sampleState()
     const text = reminderMessage(s, derive(s, new Date('2026-12-24T09:27:00Z')), 'morning', '10:27')!
-    expect(text).toContain('<b>Today</b>: Park your December salary, ₦400,000, in Fund 724')
+    expect(text).toContain('<b>Today</b>: Put your December savings, ₦400,000, in Fund 724')
   })
 
   it('warns the day before', () => {
@@ -30,7 +30,7 @@ describe('Telegram reminder', () => {
   it('a morning reminder that starts after 2pm says the cut-off has passed', () => {
     const s = sampleState()
     const text = reminderMessage(s, derive(s, new Date('2026-12-24T13:20:00Z')), 'morning', '14:20')!
-    expect(text).toContain('<b>Today</b>: Park your December salary')
+    expect(text).toContain('<b>Today</b>: Put your December savings')
     expect(text).toContain('ran late: the 2:00pm cut-off has passed')
   })
 })

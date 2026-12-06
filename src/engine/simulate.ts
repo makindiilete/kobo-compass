@@ -296,7 +296,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         at(arrival, 1, () => {
           park.principal = eff.amount
           parks.push(park)
-          push({ date: arrival, kind: 'park', status: f.status === 'done' ? 'done' : 'planned', label: `Park ${f.reason} in Fund 724`, amount: eff.amount, place: 'fund724', flowId: f.id, note: `Until ${shortDate(investDate)}, when it joins ${productLabel[product]}`, action: true })
+          push({ date: arrival, kind: 'park', status: f.status === 'done' ? 'done' : 'planned', label: `${f.reason} into Fund 724`, amount: eff.amount, place: 'fund724', flowId: f.id, note: `Until ${shortDate(investDate)}, when it joins ${productLabel[product]}`, action: true })
         })
       } else if (arrival && arrival < g.date && product === 'fund724') {
         const from = cal.valueDate(arrival, time, s.cutoff)
@@ -603,7 +603,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
 function noteForBill(b: BillPlan): string {
   if (!b) return ''
   const parts: string[] = []
-  if (b.fromParked > 0) parts.push('paid from your parked salary')
+  if (b.fromParked > 0) parts.push('paid from your savings waiting in Fund 724')
   if (b.fromIncoming > 0) parts.push('paid from the money coming in that day')
   if (b.viaFund724 > 0) parts.push('part waits in Fund 724')
   if (b.fromProduct > 0 && b.requestOn) parts.push(`request from the MMF by ${shortDate(b.requestOn)}`)

@@ -12,7 +12,7 @@ Kobo Compass is a personal savings planner for Nigerian money-market products:
 | Product | Rules the engine follows |
 |---|---|
 | **GT MMF (Quarterly)** | Daily interest on units at ₦1.00. Paid as new units at each calendar quarter-end. Each subscription is held **30 days** before it can be withdrawn (oldest first). A withdrawal is requested **2 working days** before it is needed and stops earning on the request day. |
-| **GT Fund 724** | 15% simple daily interest on what you put in. Pays out in minutes (up to ₦1m). Used to **park** salary that arrives before it is invested, and for money the MMF's 30-day rule would block. |
+| **GT Fund 724** | 15% simple daily interest on what you put in. Pays out in minutes (up to ₦1m). Holds monthly savings that arrive before they are invested, and for money the MMF's 30-day rule would block. |
 | **PiggyVest SafeLock** | Each deposit is its own lock. 16% a year, less **10% tax on the interest**. Pays out to Flexi at maturity and is re-locked by hand. |
 
 Everything runs on **Nigerian working days**: weekends and public holidays don't count, and money sent after **2:00pm** earns from the next working day.

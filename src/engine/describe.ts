@@ -17,7 +17,7 @@ export function describeMove(row: LedgerRow, state: State, bills: BillPlan[]): {
       const parts = paid.map((b) => `${b.reason} (${naira(b.fromParked)}) come out of it on ${shortDate(b.due)}, as Fund 724 pays out in minutes.`)
       const rest = Math.abs(row.amount) - used
       const joins = flow ? ` The ${used > 0 ? 'other ' : ''}${naira(rest)} plus interest joins ${PLACE[state.settings.plan]} on ${shortDate(state.settings.plan === 'piggyvest' ? flow.date : nextInvest(flow.date, state))}.` : ''
-      return { title: `Park your ${row.label.replace(/^Park /, '').replace(/ in Fund 724$/, '')}, ${amount}, in Fund 724`, detail: `${parts.join(' ')}${joins}`.trim() }
+      return { title: `Put your ${flow?.reason ?? 'savings'}, ${amount}, in Fund 724`, detail: `${parts.join(' ')}${joins}`.trim() }
     }
     case 'invest':
       return { title: `Send ${amount} to ${PLACE[row.place] ?? row.place} before ${cutoff}`, detail: row.note ? `From: ${row.note}.${row.moved ? ` Moved from ${shortDate(row.moved.from)} (${row.moved.why}).` : ''}` : '' }

@@ -26,7 +26,7 @@ interface Props {
 const DATE = 'YYYY-MM-DD'
 
 const KINDS: { value: FlowKind; label: string }[] = [
-  { value: 'income', label: 'Money in (salary, lump sum)' },
+  { value: 'income', label: 'Money in to save (monthly savings, lump sum)' },
   { value: 'bill', label: 'Money out for a bill' },
   { value: 'takeOut', label: 'Take money out (to pay back later)' },
   { value: 'return', label: 'Pay back money taken out' },
@@ -121,7 +121,7 @@ export function FlowModal({ open, onClose, flow }: Props) {
           <Form.Item
             name="arrivesOn"
             label="Arrives earlier, on (optional)"
-            tooltip="Salary that lands before the plan date waits in Fund 724 and earns until then"
+            tooltip="Savings that come in before the plan date wait in Fund 724 and earn until then"
             dependencies={['date']}
             rules={[
               ({ getFieldValue }) => ({

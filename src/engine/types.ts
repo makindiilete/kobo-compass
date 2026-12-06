@@ -15,7 +15,7 @@ export type Product = 'mmf' | 'fund724' | 'piggyvest'
 
 /**
  * A planned or real movement of money between you and your savings.
- * - `income`:  money arriving to be saved (salary, a lump sum).
+ * - `income`:  money arriving to be saved (monthly savings, a lump sum).
  * - `bill`:    money leaving for a purpose (school fees, rent, building).
  * - `takeOut`: money borrowed from the savings that should come back.
  * - `return`:  money paid back for an earlier `takeOut` (`linksTo` its id).
@@ -46,13 +46,13 @@ export interface Flow {
   /** Groups repeats (e.g. every school-fees bill) so they share one name. */
   seriesId?: string
   /**
-   * For `income` that arrives before it is invested (salary on the 24th,
+   * For `income` that arrives before it is invested (monthly savings on the 24th,
    * invested on `date`): it is parked in Fund 724 from this day.
    */
   arrivesOn?: IsoDate
   /**
    * For money already committed elsewhere when the plan started
-   * (the Nov salary in a PiggyVest SafeLock): it sits in that product
+   * (the Nov savings in a PiggyVest SafeLock): it sits in that product
    * on every plan until `lockedUntil`, then joins as matured money.
    */
   lockedIn?: { product: 'piggyvest'; until: IsoDate }

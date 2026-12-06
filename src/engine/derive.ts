@@ -160,7 +160,7 @@ export function planVsReality(state: State, today: IsoDate): PlanVsReality {
   const pending: Flow[] = []
   for (const f of state.flows) {
     if (f.status === 'cancelled') continue
-    // Salary parked in Fund 724 counts from the day it arrives.
+    // Savings waiting in Fund 724 counts from the day it arrives.
     const date = parkedFrom(f) ?? effective(f).date
     if (date > today) continue
     // The plan's amount, on the day it really happened: interest and rates never count.
@@ -191,7 +191,7 @@ function billView(b: BillPlan, flow: Flow | undefined): BillView {
     note = `Request ${naira(b.fromProduct)} by ${shortDate(b.requestOn)}, before 2:00pm`
     if (b.viaFund724 > 0) note += ` · ${naira(b.viaFund724)} waits in Fund 724`
   } else if (b.fromParked > 0) {
-    note = 'Paid from your parked salary in Fund 724'
+    note = 'Paid from your savings waiting in Fund 724'
   } else if (b.viaFund724 > 0) {
     note = 'Waiting in Fund 724, paid out in minutes'
   } else {

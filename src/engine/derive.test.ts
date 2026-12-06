@@ -70,7 +70,7 @@ describe('Today', () => {
     expect(d.bills[1].tone).toBe('lime')
   })
 
-  it('the next move is parking the salary on the 24th', () => {
+  it('the next move is parking the savings on the 24th', () => {
     expect(d.nextMove?.kind).toBe('park')
     expect(d.nextMove?.date).toBe('2026-12-24')
   })
@@ -94,10 +94,10 @@ describe('the 2:00pm banner', () => {
   })
 })
 
-describe('logging the parked salary', () => {
+describe('logging the parked savings', () => {
   it('keeps it parked until January instead of investing it on the 24th', () => {
     const s = sampleState()
-    s.pots.push({ id: 'p-park', name: 'Fund 724 · Salary parking', product: 'fund724', inPlan: true })
+    s.pots.push({ id: 'p-park', name: 'Fund 724 · Savings', product: 'fund724', inPlan: true })
     const dec = s.flows.find((f) => f.id === 's-dec')!
     dec.status = 'done'
     dec.actual = { date: '2026-12-24', time: '09:00', amount: dec.amount, parked: true }
@@ -112,12 +112,12 @@ describe('logging the parked salary', () => {
 })
 
 describe('next move in words', () => {
-  it('explains the parked salary paying the school fees', async () => {
+  it('explains the parked savings paying the school fees', async () => {
     const { describeMove } = await import('./describe')
     const s = sampleState()
     const d = derive(s, at('2026-12-06T10:00:00Z'))
     const m = describeMove(d.nextMove!, s, d.sim.bills)
-    expect(m.title).toBe('Park your December salary, ₦400,000, in Fund 724')
+    expect(m.title).toBe('Put your December savings, ₦400,000, in Fund 724')
     expect(m.detail).toContain('School fees (₦250,000) come out of it on Sat 2 Jan')
     expect(m.detail).toContain('The other ₦150,000 plus interest joins the MMF on Mon 4 Jan.')
   })

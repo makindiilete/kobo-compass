@@ -38,13 +38,13 @@ describe('MMF', () => {
     expect(div.amount).toBe(Math.round((5_000_000_00 * 0.17 * 31) / 365))
   })
 
-  it('pays the school fees from the parked December salary', () => {
+  it('pays the school fees from the parked December savings', () => {
     const fees = sim.bills.find((b) => b.flowId === 's-fees1')!
     expect(fees.fromParked).toBe(250_000_00)
     expect(fees.fromProduct).toBe(0)
   })
 
-  it('parks the salary that arrives on the 24th, and sends the rest on the next working day', () => {
+  it('parks the savings that arrives on the 24th, and sends the rest on the next working day', () => {
     expect(sim.ledger.find((r) => r.kind === 'park')?.date).toBe('2026-12-24')
     const send = sim.ledger.find((r) => r.kind === 'invest' && r.date > '2026-12-31')!
     expect(send.date).toBe('2027-01-04')

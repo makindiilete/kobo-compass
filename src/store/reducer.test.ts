@@ -16,7 +16,7 @@ describe('reducer', () => {
     expect(h.state.changes[0].summary).toContain('settles Holiday money back')
   })
 
-  it('salary paid into Fund 724 before its plan date is parked', () => {
+  it('savings paid into Fund 724 before its plan date is parked', () => {
     let h = historyReducer(start(), { type: 'savePot', pot: { id: 'p-park', name: 'Fund 724 · Salary parking', product: 'fund724', inPlan: true } })
     h = historyReducer(h, { type: 'logTxn', txn: { id: 't', potId: 'p-park', type: 'deposit', date: '2026-12-24', amount: 400_000_00, settles: 's-dec' } })
     expect(h.state.flows.find((f) => f.id === 's-dec')!.actual?.parked).toBe(true)
