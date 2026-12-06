@@ -1,6 +1,7 @@
 import { Flex, Typography } from 'antd'
 import { useState } from 'react'
 import type { CompareRow } from '../engine/derive'
+import type { Product } from '../engine/types'
 import { PRODUCT_NAMES, PRODUCTS } from '../engine/derive'
 import { longDate, monthLabel, naira } from '../engine/format'
 import { palette, potColor } from '../theme/tokens'
@@ -11,11 +12,11 @@ const LAPTOP = { W: 900, H: 300, pad: { left: 64, right: 32, top: 16, bottom: 32
 const PHONE = { W: 360, H: 240, pad: { left: 48, right: 16, top: 12, bottom: 28 }, labels: 3 }
 
 /** Interest earned over time, one line per product. Hover or tap a month to read it. */
-export function InterestChart({ rows, marker }: { rows: CompareRow[]; marker?: string }) {
+export function InterestChart({ rows, marker, was }: { rows: CompareRow[]; marker?: string; was?: { rows: CompareRow[]; product: Product } }) {
   const [hover, setHover] = useState<number>()
   const { W, H, pad: PAD, labels } = useIsPhone() ? PHONE : LAPTOP
   if (rows.length < 2) return null
-  const max = Math.max(1, ...rows.flatMap((r) => PRODUCTS.map((p) => r.interest[p])))
+  const max = Math.max(1, ...rows.flatMap((r) => PRODUCTS.map((p) => r.interest[p])), ...(was?.rows.map((r) => r.interest[was.product]) ?? []))
   const step = niceStep(max / 4)
   const top = Math.ceil(max / step) * step
   const x = (i: number) => PAD.left + (i / (rows.length - 1)) * (W - PAD.left - PAD.right)
@@ -34,6 +35,12 @@ export function InterestChart({ rows, marker }: { rows: CompareRow[]; marker?: s
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>{PRODUCT_NAMES[p]}</Typography.Text>
           </Flex>
         ))}
+        {was && (
+          <Flex align="center" gap={6}>
+            <span style={{ width: 14, height: 0, borderTop: `2px dashed ${potColor[was.product]}`, opacity: 0.6 }} />
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>{PRODUCT_NAMES[was.product]} · your saved plan</Typography.Text>
+          </Flex>
+        )}
       </Flex>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Interest earned over time by plan" onMouseLeave={() => setHover(undefined)} style={{ touchAction: 'pan-y' }}>
         {ticks.map((t) => (
@@ -50,6 +57,9 @@ export function InterestChart({ rows, marker }: { rows: CompareRow[]; marker?: s
               {monthLabel(r.date).replace(/ 20(\d\d)$/, " '$1")}
             </text>
           ) : null,
+        )}
+        {was && was.rows.length === rows.length && (
+          <polyline fill="none" stroke={potColor[was.product]} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="6 5" points={was.rows.map((r, i) => `${x(i)},${y(r.interest[was.product])}`).join(' ')} />
         )}
         {PRODUCTS.map((p) => (
           <polyline key={p} fill="none" stroke={potColor[p]} strokeWidth={p === 'mmf' ? 2.5 : 2} strokeLinejoin="round" points={rows.map((r, i) => `${x(i)},${y(r.interest[p])}`).join(' ')} />

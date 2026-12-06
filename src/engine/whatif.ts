@@ -1,5 +1,6 @@
 import type { Derived } from './derive'
 import { longDate } from './format'
+import type { LedgerRow } from './simulate'
 import type { IsoDate, Kobo } from './types'
 
 export interface WhatIfRow {
@@ -41,4 +42,21 @@ export function compareWhatIf(real: Derived, trial: Derived, end: IsoDate): What
     if (r && r.note !== t.note) bills.push({ reason: t.reason, due: t.due, real: r.note, trial: t.note })
   }
   return { rows, bills }
+}
+
+/**
+ * Pair each row of the trial's ledger with the same row in your plan's ledger, so a menu can show
+ * "was ₦X" beside it. Rows are matched by what they are (date, kind, the planned move, where),
+ * since row ids are only positions. A trial row with no match is new.
+ */
+export function matchRows(real: LedgerRow[], trial: LedgerRow[]): Map<string, LedgerRow> {
+  const key = (r: LedgerRow) => `${r.date}|${r.kind}|${r.flowId ?? r.label}|${r.place}`
+  const pool = new Map<string, LedgerRow[]>()
+  for (const r of real) pool.set(key(r), [...(pool.get(key(r)) ?? []), r])
+  const out = new Map<string, LedgerRow>()
+  for (const t of trial) {
+    const match = pool.get(key(t))?.shift()
+    if (match) out.set(t.id, match)
+  }
+  return out
 }

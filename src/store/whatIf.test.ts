@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { derive } from '../engine/derive'
 import { sampleState } from '../engine/sample'
-import { compareWhatIf } from '../engine/whatif'
+import { compareWhatIf, matchRows } from '../engine/whatif'
 import { apply } from './reducer'
 import { monthlySavings, oneOff } from './whatIf'
 
@@ -47,5 +47,16 @@ describe('what-if', () => {
     expect(next.changes.length).toBe(real.changes.length + 1)
     expect(next.changes[0].summary).toBe('Applied what-if: gig')
     expect(next.flows.some((f) => f.reason === 'Contract gig')).toBe(true)
+  })
+
+  it('pairs each trial row with the same row in the plan, so the old figure can be shown', () => {
+    const trial = step.actions.reduce((s, a) => apply(s, a), real)
+    const r = derive(real, now).sim.ledger
+    const t = derive(trial, now).sim.ledger
+    const pairs = matchRows(r, t)
+    const jan = t.find((x) => x.kind === 'income' && x.date === '2027-01-31')!
+    expect(pairs.get(jan.id)!.amount).toBe(jan.amount - 500_000_00)
+    const nov = t.find((x) => x.flowId === 's-nov')!
+    expect(pairs.get(nov.id)!.amount).toBe(nov.amount) // unchanged rows still pair up
   })
 })

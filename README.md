@@ -118,6 +118,7 @@ Want to see what happens before you decide? Press **What if…** (sidebar on a l
 ```
 
 - Every menu follows the trial: Today, Compare, Plan, next move and bill notes. **Today → What changes** shows your plan against the trial (interest, savings, the next dividend, and bills paid differently).
+- **Before → after on every figure:** wherever the trial changes a figure, your saved plan's figure sits above it in small struck-through type (~~₦400,000~~ ₦900,000). Rows the trial adds are tagged *new*, bill notes show the old note struck through, and **Compare → Interest earned over time** draws your saved plan as a dashed line. Outside what-if mode none of this shows.
 - You can stack several changes, and edits you make on **Plan** while a trial is on join it. Remove one with its ✕ tag.
 - The trial is kept in this browser only. It survives a reload, but it never syncs to your other device or the Gist, and Telegram reminders ignore it.
 - You can't log real money while a trial is on. Apply or discard it first.

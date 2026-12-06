@@ -1,11 +1,13 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined, RollbackOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons'
 import { App, Button, DatePicker, Flex, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Switch, Table, Tag, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FlowModal } from '../components/FlowModal'
 import { Section } from '../components/Section'
 import { StackedList } from '../components/StackedList'
 import { useIsPhone } from '../components/useIsPhone'
+import { useWas } from '../components/useWas'
+import { Was, WasInline } from '../components/Was'
 import { breakEvenRate, PRODUCT_NAMES, PRODUCTS } from '../engine/derive'
 import { longDate, naira, percent, shortDate } from '../engine/format'
 import { rateOn } from '../engine/rates'
@@ -31,6 +33,7 @@ export function PlanPage() {
   const [flowModal, setFlowModal] = useState<{ open: boolean; flow?: Flow }>({ open: false })
   const flows = useMemo(() => new Map(state.flows.map((f) => [f.id, f])), [state.flows])
   const phone = useIsPhone()
+  const was = useWas()
 
   const rows: Row[] = useMemo(() => {
     const cancelled: Row[] = state.flows
@@ -80,7 +83,7 @@ export function PlanPage() {
           {longDate(state.settings.start)} → {longDate(state.settings.end)} · {rows.length} rows · balance is the total on that date
         </Typography.Text>
         {phone ? (
-          <StackedList<Row> items={rows} rowKey={(r) => r.id} pageSize={25} render={(r) => <LedgerItem row={r} flows={flows} onEdit={(flow) => setFlowModal({ open: true, flow })} />} />
+          <StackedList<Row> items={rows} rowKey={(r) => r.id} pageSize={25} render={(r) => <LedgerItem row={r} flows={flows} was={was} onEdit={(flow) => setFlowModal({ open: true, flow })} />} />
         ) : (
         <Table<Row>
           size="middle"
@@ -120,8 +123,8 @@ export function PlanPage() {
               width: 120,
               render: (v: string) => <Place place={v} />,
             },
-            { title: 'Amount', dataIndex: 'amount', align: 'right', width: 140, render: (v: number) => <Amount value={v} /> },
-            { title: 'Balance that day', dataIndex: 'balance', align: 'right', width: 150, render: (v: number, r) => (r.cancelled ? '—' : <span className="num">{naira(v)}</span>) },
+            { title: 'Amount', dataIndex: 'amount', align: 'right', width: 140, render: (v: number, r) => <WasAmount row={r} was={was}><Amount value={v} /></WasAmount> },
+            { title: 'Balance that day', dataIndex: 'balance', align: 'right', width: 150, render: (v: number, r) => (r.cancelled ? '—' : <WasBalance row={r} was={was}><span className="num">{naira(v)}</span></WasBalance>) },
             {
               title: 'Status',
               dataIndex: 'status',
@@ -155,15 +158,19 @@ interface RowProps {
   onEdit(flow: Flow): void
 }
 
+type WasLookup = ReturnType<typeof useWas>
+
 /** One ledger row as a stacked item, for phones: date and amount, then what, then where and the balance. */
-function LedgerItem({ row: r, flows, onEdit }: RowProps) {
+function LedgerItem({ row: r, flows, onEdit, was }: RowProps & { was: WasLookup }) {
   return (
     <Flex vertical gap={4} style={{ opacity: r.cancelled ? 0.5 : r.status === 'done' ? 0.75 : 1 }}>
         <Flex justify="space-between" align="baseline" gap={12}>
           <Typography.Text type="secondary" className="num" style={{ fontSize: 13 }}>
             {shortDate(r.date)} {r.date.slice(0, 4)}
           </Typography.Text>
-          <Amount value={r.amount} />
+          <WasAmount row={r} was={was}>
+            <Amount value={r.amount} />
+          </WasAmount>
         </Flex>
         <Typography.Text delete={r.cancelled} strong={r.action}>
           {r.label}
@@ -173,7 +180,12 @@ function LedgerItem({ row: r, flows, onEdit }: RowProps) {
         <Flex justify="space-between" align="center" gap={8} wrap>
           <Flex align="center" gap={8} style={{ fontSize: 12 }}>
             <Place place={r.place} />
-            {!r.cancelled && <Typography.Text type="secondary" className="num" style={{ fontSize: 12 }}>· balance {naira(r.balance)}</Typography.Text>}
+            {!r.cancelled && (
+              <Typography.Text type="secondary" className="num" style={{ fontSize: 12 }}>
+                · balance {naira(r.balance)}
+                <WasInline was={wasBalance(r, was)} now={r.balance} />
+              </Typography.Text>
+            )}
           </Flex>
           <Flex align="center" gap={4}>
             <StatusTag row={r} />
@@ -195,6 +207,30 @@ function Place({ place }: { place: string }) {
 
 function Amount({ value }: { value: number }) {
   return <span className="num" style={{ color: value < 0 ? palette.out : undefined, whiteSpace: 'nowrap' }}>{value < 0 ? `−${naira(-value)}` : naira(value)}</span>
+}
+
+/** The row's amount, with the saved plan's amount above it in what-if mode. */
+function WasAmount({ row, was, children }: { row: Row; was: WasLookup; children: ReactNode }) {
+  if (!was.trying || row.cancelled) return <>{children}</>
+  return (
+    <Was was={was.row(row)?.amount} now={row.amount} isNew={was.isNew(row)}>
+      {children}
+    </Was>
+  )
+}
+
+/** The row's balance, with the saved plan's balance on that date above it in what-if mode. */
+function WasBalance({ row, was, children }: { row: Row; was: WasLookup; children: ReactNode }) {
+  return (
+    <Was was={wasBalance(row, was)} now={row.balance}>
+      {children}
+    </Was>
+  )
+}
+
+function wasBalance(row: Row, was: WasLookup): number | undefined {
+  if (!was.trying) return undefined
+  return was.row(row)?.balance ?? was.real?.sim.balanceOn(row.date)
 }
 
 function StatusTag({ row: r }: { row: Row }) {

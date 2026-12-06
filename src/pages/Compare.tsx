@@ -5,6 +5,8 @@ import { InterestChart } from '../components/InterestChart'
 import { Section } from '../components/Section'
 import { StackedList } from '../components/StackedList'
 import { useIsPhone } from '../components/useIsPhone'
+import { useWas } from '../components/useWas'
+import { Was, WasInline } from '../components/Was'
 import { PRODUCT_NAMES, PRODUCTS, type CompareRow } from '../engine/derive'
 import { longDate, naira, nairaSigned, percent } from '../engine/format'
 import { rateOn } from '../engine/rates'
@@ -18,6 +20,9 @@ export function ComparePage() {
   const row = d.compareOn(date)
   const best = Math.max(...PRODUCTS.map((p) => row.interest[p]))
   const phone = useIsPhone()
+  const was = useWas()
+  const realRow = was.real?.compareOn(date)
+  const realAt = (on: string) => was.real?.compare.find((x) => x.date === on)
   // When the plan ends on the "one year" date, one button covers both.
   const quick = s.end === s.horizon ? [{ label: 'One year · end of plan', value: s.horizon }] : [
     { label: 'One year', value: s.horizon },
@@ -70,9 +75,11 @@ export function ComparePage() {
               </Flex>
             }
           >
-            <span className="num" style={{ fontFamily: fonts.display, fontSize: 32, fontWeight: 700 }}>
-              {naira(row.interest[p])}
-            </span>
+            <Was was={realRow?.interest[p]} now={row.interest[p]} align="start">
+              <span className="num" style={{ fontFamily: fonts.display, fontSize: 32, fontWeight: 700 }}>
+                {naira(row.interest[p])}
+              </span>
+            </Was>
             <Typography.Text type="secondary">interest by {longDate(date)}</Typography.Text>
             {p !== d.plan && (
               <Typography.Text style={{ color: row.interest[p] >= row.interest[d.plan] ? palette.gain : palette.out }}>
@@ -80,14 +87,15 @@ export function ComparePage() {
               </Typography.Text>
             )}
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Balance that day {naira(row.balance[p])} · rate {percent(rateOn(state.rates, p, date))}
+              Balance that day {naira(row.balance[p])}
+              <WasInline was={realRow?.balance[p]} now={row.balance[p]} /> · rate {percent(rateOn(state.rates, p, date))}
             </Typography.Text>
           </Section>
         ))}
       </div>
 
       <Section title="Interest earned over time" info="Each point is the interest earned from the start of the plan up to that month-end. Hover or tap to read a month.">
-        <InterestChart rows={d.compare} marker={date} />
+        <InterestChart rows={d.compare} marker={date} was={was.real ? { rows: was.real.compare, product: d.plan } : undefined} />
       </Section>
 
       <Section title="Interest earned, by date" info="Every row is measured on the date it names, at the end of that day.">
@@ -106,7 +114,9 @@ export function ComparePage() {
                         <span style={{ width: 8, height: 8, borderRadius: 2, background: potColor[p] }} />
                         <Typography.Text style={{ fontWeight: p === d.plan ? 600 : 400 }}>{PRODUCT_NAMES[p]}</Typography.Text>
                       </Flex>
-                      <span className="num" style={{ fontWeight: p === d.plan ? 600 : 400 }}>{naira(r.interest[p])}</span>
+                      <Was was={realAt(r.date)?.interest[p]} now={r.interest[p]}>
+                        <span className="num" style={{ fontWeight: p === d.plan ? 600 : 400 }}>{naira(r.interest[p])}</span>
+                      </Was>
                     </Flex>
                   ))}
                 </Flex>
@@ -125,7 +135,11 @@ export function ComparePage() {
               title: PRODUCT_NAMES[p],
               key: p,
               align: 'right' as const,
-              render: (_: unknown, r: CompareRow) => <span className="num" style={{ fontWeight: p === d.plan ? 600 : 400 }}>{naira(r.interest[p])}</span>,
+              render: (_: unknown, r: CompareRow) => (
+                <Was was={realAt(r.date)?.interest[p]} now={r.interest[p]}>
+                  <span className="num" style={{ fontWeight: p === d.plan ? 600 : 400 }}>{naira(r.interest[p])}</span>
+                </Was>
+              ),
             })),
           ]}
         />

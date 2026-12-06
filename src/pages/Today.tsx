@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { FlowModal } from '../components/FlowModal'
 import { Section } from '../components/Section'
 import { TransactionModal } from '../components/TransactionModal'
+import { useWas } from '../components/useWas'
+import { Was, WasInline } from '../components/Was'
 import { Diff, WhatIfCompare } from '../components/WhatIfCompare'
 import { daysBetween } from '../engine/calendar'
 import { idleCost, PRODUCT_NAMES, PRODUCTS, type BillView } from '../engine/derive'
@@ -41,6 +43,7 @@ function greeting(): string {
 export function TodayPage() {
   const { state, derived: d, isSample, real, whatIf } = useStore()
   const trying = Boolean(whatIf.steps?.length)
+  const was = useWas()
   const [logOpen, setLogOpen] = useState(false)
   const [settleFlow, setSettleFlow] = useState<Flow>()
   const [preset, setPreset] = useState<{ potId?: string; kind?: 'in' | 'out' | 'move' }>()
@@ -139,6 +142,9 @@ export function TodayPage() {
                   {move.action && move.kind !== 'lock' ? ', before 2:00pm' : ''}
                 </Typography.Text>
               </Flex>
+              <span style={{ marginBottom: -8, marginInlineStart: -6 }}>
+                <WasInline was={was.row(move)?.amount} now={move.amount} after=" in your saved plan" />
+              </span>
               <Typography.Title level={3} className="display" style={{ margin: 0, fontSize: 22 }}>
                 {moveText.title}
               </Typography.Title>
@@ -163,7 +169,7 @@ export function TodayPage() {
 
       <div className="grid-2">
         <Section title="Upcoming bills" info="Every planned bill, soonest first, and how it gets paid. Green: paid from money already there. Lime: you need to request it. Red: the fund can't release enough in time." extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>{d.bills.length} planned</Typography.Text>}>
-          {d.bills.length === 0 ? <Empty description="No bills planned" /> : d.bills.slice(0, allBills ? undefined : 3).map((b) => <BillRow key={b.flowId} bill={b} today={d.today} />)}
+          {d.bills.length === 0 ? <Empty description="No bills planned" /> : d.bills.slice(0, allBills ? undefined : 3).map((b) => <BillRow key={b.flowId} bill={b} today={d.today} wasNote={was.real?.bills.find((x) => x.flowId === b.flowId)?.note} />)}
           {d.bills.length > 3 && (
             <Button type="link" style={{ alignSelf: 'start', padding: 0 }} onClick={() => setAllBills(!allBills)}>
               {allBills ? 'Show fewer' : `Show all ${d.bills.length} bills`}
@@ -182,7 +188,10 @@ export function TodayPage() {
                 </Typography.Text>
                 <Flex vertical style={{ minWidth: 0 }}>
                   <Typography.Text>
-                    {r.label} <strong className="num">{naira(Math.abs(r.amount))}</strong>
+                    {r.label}{' '}
+                    {was.trying && was.isNew(r) && <Tag color="gold" style={{ fontSize: 10, lineHeight: '16px' }}>new</Tag>}
+                    <WasInline was={was.row(r)?.amount} now={r.amount} />
+                    <strong className="num">{naira(Math.abs(r.amount))}</strong>
                   </Typography.Text>
                   {(r.note || r.moved) && (
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -223,9 +232,11 @@ export function TodayPage() {
         </Section>
 
         <Section title={`Interest by ${longDate(d.year.horizon)}`} info="What each plan earns by this date, with the same money in and out. The horizon date is set on the Plan page.">
-          <span className="display num" style={{ fontSize: 38, fontWeight: 700 }}>
-            {naira(d.year.interest[d.plan])}
-          </span>
+          <Was was={was.real?.year.interest[d.plan]} now={d.year.interest[d.plan]} align="start">
+            <span className="display num" style={{ fontSize: 38, fontWeight: 700 }}>
+              {naira(d.year.interest[d.plan])}
+            </span>
+          </Was>
           <Typography.Text type="secondary">{PRODUCT_NAMES[d.plan]} · your plan</Typography.Text>
           {trying && (
             <Typography.Text>
@@ -237,7 +248,9 @@ export function TodayPage() {
               <Flex key={p} vertical gap={2}>
                 <Flex justify="space-between">
                   <Typography.Text>{PRODUCT_NAMES[p]}</Typography.Text>
-                  <Typography.Text className="num">{naira(d.year.interest[p])}</Typography.Text>
+                  <Was was={was.real?.year.interest[p]} now={d.year.interest[p]}>
+                    <Typography.Text className="num">{naira(d.year.interest[p])}</Typography.Text>
+                  </Was>
                 </Flex>
                 <Progress percent={(d.year.interest[p] / Math.max(1, best)) * 100} showInfo={false} strokeColor={potColor[p]} railColor={palette.sidebar} size="small" />
               </Flex>
@@ -263,7 +276,7 @@ function Row({ label, value, strong }: { label: string; value: string; strong?: 
   )
 }
 
-function BillRow({ bill, today }: { bill: BillView; today: string }) {
+function BillRow({ bill, today, wasNote }: { bill: BillView; today: string; wasNote?: string }) {
   const tone = TONE[bill.tone]
   return (
     <Flex vertical gap={4} style={{ padding: 12, borderRadius: 12, background: palette.sidebar, border: `1px solid ${palette.line}` }}>
@@ -277,6 +290,9 @@ function BillRow({ bill, today }: { bill: BillView; today: string }) {
         {longDate(bill.due)} · {relativeDays(bill.due, today)}
         {bill.haveBy !== bill.due ? ` · have it by ${shortDate(bill.haveBy)}` : ''}
       </Typography.Text>
+      {wasNote && wasNote !== bill.note && (
+        <Typography.Text style={{ fontSize: 12, color: palette.muted, textDecoration: 'line-through' }}>{wasNote}</Typography.Text>
+      )}
       <Flex align="center" gap={6} style={{ color: tone.color, fontSize: 13 }}>
         {tone.icon}
         <span>{bill.note}</span>
