@@ -58,7 +58,7 @@ src/
 ├── components/        shared antd-based parts (TransactionModal, FlowModal, InterestChart, Section, Info, Shell)
 └── theme/             antd theme tokens (Night Ledger palette)
 scripts/remind.ts      Telegram reminder, run by GitHub Actions (reuses src/engine)
-.github/workflows/     pages.yml (deploy), reminders.yml (weekday cron)
+.github/workflows/     deploy.yml (deploy), reminders.yml (weekday cron)
 ```
 
 ---

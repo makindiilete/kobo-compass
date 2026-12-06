@@ -329,7 +329,7 @@ Run the reminder by hand:
 GIST_TOKEN=… GIST_ID=… TELEGRAM_BOT_TOKEN=… TELEGRAM_CHAT_ID=… SLOT=morning npm run remind
 ```
 
-**Deploy**: every push to `main` runs [`.github/workflows/pages.yml`](.github/workflows/pages.yml): lint → test → build → GitHub Pages.
+**Deploy**: every push to `main` runs [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml): lint → test → build → GitHub Pages.
 
 ### Project layout
 
@@ -342,7 +342,7 @@ src/
 └── theme/      Night Ledger tokens for antd
 scripts/remind.ts            the Telegram reminder
 public/                      PWA manifest, icons, service worker
-.github/workflows/           pages.yml, reminders.yml
+.github/workflows/           deploy.yml, reminders.yml
 ```
 
 ### Private local checks
