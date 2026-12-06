@@ -2,6 +2,8 @@ import { DeleteOutlined, EditOutlined, PlusOutlined, UndoOutlined } from '@ant-d
 import { App, Button, Empty, Flex, Form, Input, Modal, Popconfirm, Select, Switch, Table, Tag, Timeline, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import { Section } from '../components/Section'
+import { StackedList } from '../components/StackedList'
+import { useIsPhone } from '../components/useIsPhone'
 import { TransactionModal } from '../components/TransactionModal'
 import { longDate, naira, nairaExact, percent, shortDate } from '../engine/format'
 import type { PotView } from '../engine/pots'
@@ -18,6 +20,18 @@ export function PotsPage() {
   const [potModal, setPotModal] = useState<{ open: boolean; pot?: Pot }>({ open: false })
   const [showClosed, setShowClosed] = useState(false)
   const visible = d.pots.filter((p) => showClosed || !p.pot.closed)
+  const phone = useIsPhone()
+  const txns = [...state.txns].sort((a, b) => (a.date < b.date ? 1 : -1))
+  const potName = (id: string) => state.pots.find((p) => p.id === id)?.name
+  const settles = (id?: string) => state.flows.find((f) => f.id === id)?.reason
+  const actions = (t: PotTxn) => (
+    <Flex gap={4}>
+      <Button type="text" size="small" aria-label="Edit" icon={<EditOutlined />} onClick={() => setLog({ open: true, editing: t })} />
+      <Popconfirm title="Delete this transaction?" description="Every figure recalculates. You can undo it." okText="Delete" onConfirm={() => dispatch({ type: 'deleteTxn', id: t.id })}>
+        <Button type="text" size="small" danger aria-label="Delete" icon={<DeleteOutlined />} />
+      </Popconfirm>
+    </Flex>
+  )
 
   return (
     <Flex vertical gap={20}>
@@ -56,38 +70,59 @@ export function PotsPage() {
       </div>
 
       <Section title="Transactions" info="Every real movement you logged. Edit or delete one and every figure recalculates; a transaction that settled a planned move puts it back to planned when deleted.">
+        {phone ? (
+          <StackedList<PotTxn>
+            items={txns}
+            rowKey={(t) => t.id}
+            pageSize={8}
+            empty={<Empty description="Nothing logged yet" />}
+            render={(t) => (
+                <Flex vertical gap={4}>
+                  <Flex justify="space-between" align="baseline" gap={12}>
+                    <Typography.Text type="secondary" className="num" style={{ fontSize: 13 }}>
+                      {longDate(t.date)}
+                      {t.time ? ` · ${t.time}` : ''}
+                    </Typography.Text>
+                    <span className="num" style={{ whiteSpace: 'nowrap' }}>{t.type === 'statement' ? nairaExact(t.amount) : naira(t.amount)}</span>
+                  </Flex>
+                  <Typography.Text>{potName(t.potId)}</Typography.Text>
+                  <Flex justify="space-between" align="center" gap={8}>
+                    <Flex align="center" gap={6} wrap style={{ minWidth: 0 }}>
+                      <TypeTag type={t.type} />
+                      {settles(t.settles) && <Typography.Text type="secondary" style={{ fontSize: 12 }}>settles {settles(t.settles)}</Typography.Text>}
+                    </Flex>
+                    {actions(t)}
+                  </Flex>
+                </Flex>
+            )}
+          />
+        ) : (
         <Table<PotTxn>
           size="middle"
           rowKey="id"
-          dataSource={[...state.txns].sort((a, b) => (a.date < b.date ? 1 : -1))}
+          dataSource={txns}
           pagination={{ pageSize: 8, hideOnSinglePage: true }}
           scroll={{ x: 720 }}
           locale={{ emptyText: <Empty description="Nothing logged yet" /> }}
           columns={[
             { title: 'Date', dataIndex: 'date', render: (v: string, t) => <span className="num">{longDate(v)}{t.time ? ` · ${t.time}` : ''}</span> },
-            { title: 'Pot', dataIndex: 'potId', render: (v: string) => state.pots.find((p) => p.id === v)?.name },
+            { title: 'Pot', dataIndex: 'potId', render: (v: string) => potName(v) },
             {
               title: 'Type',
               dataIndex: 'type',
-              render: (v: PotTxn['type']) => <Tag color={v === 'deposit' ? 'success' : v === 'withdraw' ? 'error' : 'processing'}>{v === 'deposit' ? 'Money in' : v === 'withdraw' ? 'Money out' : 'Statement'}</Tag>,
+              render: (v: PotTxn['type']) => <TypeTag type={v} />,
             },
             { title: 'Amount', dataIndex: 'amount', align: 'right', render: (v: number, t) => <span className="num">{t.type === 'statement' ? nairaExact(v) : naira(v)}</span> },
-            { title: 'Settles', dataIndex: 'settles', render: (v?: string) => state.flows.find((f) => f.id === v)?.reason ?? <Typography.Text type="secondary">—</Typography.Text> },
+            { title: 'Settles', dataIndex: 'settles', render: (v?: string) => settles(v) ?? <Typography.Text type="secondary">—</Typography.Text> },
             {
               title: '',
               key: 'actions',
               width: 96,
-              render: (_, t) => (
-                <Flex gap={4}>
-                  <Button type="text" size="small" aria-label="Edit" icon={<EditOutlined />} onClick={() => setLog({ open: true, editing: t })} />
-                  <Popconfirm title="Delete this transaction?" description="Every figure recalculates. You can undo it." okText="Delete" onConfirm={() => dispatch({ type: 'deleteTxn', id: t.id })}>
-                    <Button type="text" size="small" danger aria-label="Delete" icon={<DeleteOutlined />} />
-                  </Popconfirm>
-                </Flex>
-              ),
+              render: (_, t) => actions(t),
             },
           ]}
         />
+        )}
       </Section>
 
       <Section
@@ -226,6 +261,10 @@ function Line({ label, value }: { label: string; value: string }) {
       </Typography.Text>
     </Flex>
   )
+}
+
+function TypeTag({ type }: { type: PotTxn['type'] }) {
+  return <Tag color={type === 'deposit' ? 'success' : type === 'withdraw' ? 'error' : 'processing'}>{type === 'deposit' ? 'Money in' : type === 'withdraw' ? 'Money out' : 'Statement'}</Tag>
 }
 
 function PotModal({ open, pot, onClose }: { open: boolean; pot?: Pot; onClose(): void }) {

@@ -3,6 +3,8 @@ import dayjs from 'dayjs'
 import { useState } from 'react'
 import { InterestChart } from '../components/InterestChart'
 import { Section } from '../components/Section'
+import { StackedList } from '../components/StackedList'
+import { useIsPhone } from '../components/useIsPhone'
 import { PRODUCT_NAMES, PRODUCTS, type CompareRow } from '../engine/derive'
 import { longDate, naira, nairaSigned, percent } from '../engine/format'
 import { rateOn } from '../engine/rates'
@@ -15,10 +17,13 @@ export function ComparePage() {
   const [date, setDate] = useState(s.horizon)
   const row = d.compareOn(date)
   const best = Math.max(...PRODUCTS.map((p) => row.interest[p]))
-  const quick = [
+  const phone = useIsPhone()
+  // When the plan ends on the "one year" date, one button covers both.
+  const quick = s.end === s.horizon ? [{ label: 'One year · end of plan', value: s.horizon }] : [
     { label: 'One year', value: s.horizon },
     { label: 'End of plan', value: s.end },
   ]
+  const order = [d.plan, ...PRODUCTS.filter((p) => p !== d.plan)]
 
   return (
     <Flex vertical gap={20}>
@@ -86,6 +91,28 @@ export function ComparePage() {
       </Section>
 
       <Section title="Interest earned, by date" info="Every row is measured on the date it names, at the end of that day.">
+        {phone ? (
+          <StackedList<CompareRow>
+            items={d.compare}
+            rowKey={(r) => r.date}
+            render={(r) => (
+                <Flex vertical gap={4}>
+                  <Typography.Text className="num" type="secondary" style={{ fontSize: 13 }}>
+                    {longDate(r.date)}
+                  </Typography.Text>
+                  {order.map((p) => (
+                    <Flex key={p} justify="space-between" gap={12}>
+                      <Flex align="center" gap={8}>
+                        <span style={{ width: 8, height: 8, borderRadius: 2, background: potColor[p] }} />
+                        <Typography.Text style={{ fontWeight: p === d.plan ? 600 : 400 }}>{PRODUCT_NAMES[p]}</Typography.Text>
+                      </Flex>
+                      <span className="num" style={{ fontWeight: p === d.plan ? 600 : 400 }}>{naira(r.interest[p])}</span>
+                    </Flex>
+                  ))}
+                </Flex>
+            )}
+          />
+        ) : (
         <Table<CompareRow>
           size="middle"
           rowKey="date"
@@ -102,6 +129,7 @@ export function ComparePage() {
             })),
           ]}
         />
+        )}
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           Rates today: MMF {percent(rateOn(state.rates, 'mmf', d.today))}, Fund 724 {percent(rateOn(state.rates, 'fund724', d.today))}, PiggyVest {percent(rateOn(state.rates, 'piggyvest', d.today))} less {s.piggyvestTaxPercent}% tax. GT plans skip weekends and holidays.
         </Typography.Text>

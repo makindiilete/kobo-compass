@@ -4,14 +4,16 @@ import type { CompareRow } from '../engine/derive'
 import { PRODUCT_NAMES, PRODUCTS } from '../engine/derive'
 import { longDate, monthLabel, naira } from '../engine/format'
 import { palette, potColor } from '../theme/tokens'
+import { useIsPhone } from './useIsPhone'
 
-const W = 900
-const H = 300
-const PAD = { left: 64, right: 32, top: 16, bottom: 32 }
+// Drawn at roughly the size it is shown, so the labels stay readable: wide on a laptop, narrow on a phone.
+const LAPTOP = { W: 900, H: 300, pad: { left: 64, right: 32, top: 16, bottom: 32 }, labels: 7 }
+const PHONE = { W: 360, H: 240, pad: { left: 48, right: 16, top: 12, bottom: 28 }, labels: 3 }
 
 /** Interest earned over time, one line per product. Hover or tap a month to read it. */
 export function InterestChart({ rows, marker }: { rows: CompareRow[]; marker?: string }) {
   const [hover, setHover] = useState<number>()
+  const { W, H, pad: PAD, labels } = useIsPhone() ? PHONE : LAPTOP
   if (rows.length < 2) return null
   const max = Math.max(1, ...rows.flatMap((r) => PRODUCTS.map((p) => r.interest[p])))
   const step = niceStep(max / 4)
@@ -19,7 +21,7 @@ export function InterestChart({ rows, marker }: { rows: CompareRow[]; marker?: s
   const x = (i: number) => PAD.left + (i / (rows.length - 1)) * (W - PAD.left - PAD.right)
   const y = (v: number) => H - PAD.bottom - (v / top) * (H - PAD.top - PAD.bottom)
   const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step)
-  const every = Math.max(1, Math.ceil(rows.length / 7))
+  const every = Math.max(1, Math.ceil((rows.length - 1) / (labels - 1)))
   const markerIndex = marker ? rows.findIndex((r) => r.date >= marker) : -1
   const active = hover ?? (markerIndex >= 0 ? markerIndex : undefined)
 
@@ -43,7 +45,7 @@ export function InterestChart({ rows, marker }: { rows: CompareRow[]; marker?: s
           </g>
         ))}
         {rows.map((r, i) =>
-          i % every === 0 ? (
+          i % every === 0 || i === rows.length - 1 ? (
             <text key={`label-${r.date}`} x={x(i)} y={H - 10} textAnchor="middle" fontSize="11" fill={palette.faint}>
               {monthLabel(r.date).replace(/ 20(\d\d)$/, " '$1")}
             </text>

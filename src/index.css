@@ -24,6 +24,7 @@ body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; 
 .stack { display: flex; flex-direction: column; gap: 20px; }
 
 @media (max-width: 900px) {
+  .section-extra { overflow-x: auto; max-width: 100%; }
   .sidebar { display: none; }
   .main { padding: 18px 14px 96px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }

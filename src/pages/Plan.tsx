@@ -4,6 +4,8 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useMemo, useState } from 'react'
 import { FlowModal } from '../components/FlowModal'
 import { Section } from '../components/Section'
+import { StackedList } from '../components/StackedList'
+import { useIsPhone } from '../components/useIsPhone'
 import { breakEvenRate, PRODUCT_NAMES, PRODUCTS } from '../engine/derive'
 import { longDate, naira, percent, shortDate } from '../engine/format'
 import { rateOn } from '../engine/rates'
@@ -28,6 +30,7 @@ export function PlanPage() {
   const [filter, setFilter] = useState<Filter>('all')
   const [flowModal, setFlowModal] = useState<{ open: boolean; flow?: Flow }>({ open: false })
   const flows = useMemo(() => new Map(state.flows.map((f) => [f.id, f])), [state.flows])
+  const phone = useIsPhone()
 
   const rows: Row[] = useMemo(() => {
     const cancelled: Row[] = state.flows
@@ -76,6 +79,9 @@ export function PlanPage() {
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
           {longDate(state.settings.start)} → {longDate(state.settings.end)} · {rows.length} rows · balance is the total on that date
         </Typography.Text>
+        {phone ? (
+          <StackedList<Row> items={rows} rowKey={(r) => r.id} pageSize={25} render={(r) => <LedgerItem row={r} flows={flows} onEdit={(flow) => setFlowModal({ open: true, flow })} />} />
+        ) : (
         <Table<Row>
           size="middle"
           rowKey="id"
@@ -112,46 +118,25 @@ export function PlanPage() {
               title: 'Where',
               dataIndex: 'place',
               width: 120,
-              render: (v: string) => (
-                <Flex align="center" gap={6}>
-                  {v in potColor && <span style={{ width: 8, height: 8, borderRadius: 2, background: potColor[v as Product] }} />}
-                  {PLACE[v] ?? v}
-                </Flex>
-              ),
+              render: (v: string) => <Place place={v} />,
             },
-            { title: 'Amount', dataIndex: 'amount', align: 'right', width: 140, render: (v: number) => <span className="num" style={{ color: v < 0 ? palette.out : undefined }}>{v < 0 ? `−${naira(-v)}` : naira(v)}</span> },
+            { title: 'Amount', dataIndex: 'amount', align: 'right', width: 140, render: (v: number) => <Amount value={v} /> },
             { title: 'Balance that day', dataIndex: 'balance', align: 'right', width: 150, render: (v: number, r) => (r.cancelled ? '—' : <span className="num">{naira(v)}</span>) },
             {
               title: 'Status',
               dataIndex: 'status',
               width: 110,
-              render: (v: string, r) => (r.cancelled ? <Tag>Cancelled</Tag> : v === 'done' ? <Tag color="success">Done</Tag> : r.action ? <Tag color="gold">To do</Tag> : <Tag>Planned</Tag>),
+              render: (_, r) => <StatusTag row={r} />,
             },
             {
               title: '',
               key: 'actions',
               width: 92,
-              render: (_, r) => {
-                const flow = r.flowId ? flows.get(r.flowId) : undefined
-                if (!flow || !['income', 'bill', 'takeOut', 'return'].includes(r.kind)) return null
-                return (
-                  <Flex gap={2}>
-                    <Button type="text" size="small" aria-label="Change" icon={<EditOutlined />} onClick={() => setFlowModal({ open: true, flow })} />
-                    {flow.status === 'cancelled' ? (
-                      <Button type="text" size="small" aria-label="Restore" icon={<RollbackOutlined />} onClick={() => dispatch({ type: 'restoreFlow', id: flow.id })} />
-                    ) : (
-                      flow.status === 'planned' && (
-                        <Popconfirm title={`Cancel ${flow.reason}?`} description="It stays in the list; you can restore it." okText="Cancel it" cancelText="Keep" onConfirm={() => dispatch({ type: 'cancelFlow', id: flow.id })}>
-                          <Button type="text" size="small" aria-label="Cancel" icon={<StopOutlined />} />
-                        </Popconfirm>
-                      )
-                    )}
-                  </Flex>
-                )
-              },
+              render: (_, r) => <RowActions row={r} flows={flows} onEdit={(flow) => setFlowModal({ open: true, flow })} />,
             },
           ]}
         />
+        )}
       </Section>
 
       <div className="grid-2">
@@ -160,6 +145,81 @@ export function PlanPage() {
       </div>
 
       <FlowModal open={flowModal.open} flow={flowModal.flow} onClose={() => setFlowModal({ open: false })} />
+    </Flex>
+  )
+}
+
+interface RowProps {
+  row: Row
+  flows: Map<string, Flow>
+  onEdit(flow: Flow): void
+}
+
+/** One ledger row as a stacked item, for phones: date and amount, then what, then where and the balance. */
+function LedgerItem({ row: r, flows, onEdit }: RowProps) {
+  return (
+    <Flex vertical gap={4} style={{ opacity: r.cancelled ? 0.5 : r.status === 'done' ? 0.75 : 1 }}>
+        <Flex justify="space-between" align="baseline" gap={12}>
+          <Typography.Text type="secondary" className="num" style={{ fontSize: 13 }}>
+            {shortDate(r.date)} {r.date.slice(0, 4)}
+          </Typography.Text>
+          <Amount value={r.amount} />
+        </Flex>
+        <Typography.Text delete={r.cancelled} strong={r.action}>
+          {r.label}
+        </Typography.Text>
+        {r.note && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.note}</Typography.Text>}
+        {r.moved && <Typography.Text type="secondary" style={{ fontSize: 11 }}>moved from {shortDate(r.moved.from)} · {r.moved.why}</Typography.Text>}
+        <Flex justify="space-between" align="center" gap={8} wrap>
+          <Flex align="center" gap={8} style={{ fontSize: 12 }}>
+            <Place place={r.place} />
+            {!r.cancelled && <Typography.Text type="secondary" className="num" style={{ fontSize: 12 }}>· balance {naira(r.balance)}</Typography.Text>}
+          </Flex>
+          <Flex align="center" gap={4}>
+            <StatusTag row={r} />
+            <RowActions row={r} flows={flows} onEdit={onEdit} />
+          </Flex>
+        </Flex>
+    </Flex>
+  )
+}
+
+function Place({ place }: { place: string }) {
+  return (
+    <Flex align="center" gap={6}>
+      {place in potColor && <span style={{ width: 8, height: 8, borderRadius: 2, background: potColor[place as Product] }} />}
+      {PLACE[place] ?? place}
+    </Flex>
+  )
+}
+
+function Amount({ value }: { value: number }) {
+  return <span className="num" style={{ color: value < 0 ? palette.out : undefined, whiteSpace: 'nowrap' }}>{value < 0 ? `−${naira(-value)}` : naira(value)}</span>
+}
+
+function StatusTag({ row: r }: { row: Row }) {
+  if (r.cancelled) return <Tag>Cancelled</Tag>
+  if (r.status === 'done') return <Tag color="success">Done</Tag>
+  return r.action ? <Tag color="gold">To do</Tag> : <Tag>Planned</Tag>
+}
+
+/** Change, cancel or restore the planned move behind a row. */
+function RowActions({ row: r, flows, onEdit }: RowProps) {
+  const { dispatch } = useStore()
+  const flow = r.flowId ? flows.get(r.flowId) : undefined
+  if (!flow || !['income', 'bill', 'takeOut', 'return'].includes(r.kind)) return null
+  return (
+    <Flex gap={2}>
+      <Button type="text" size="small" aria-label="Change" icon={<EditOutlined />} onClick={() => onEdit(flow)} />
+      {flow.status === 'cancelled' ? (
+        <Button type="text" size="small" aria-label="Restore" icon={<RollbackOutlined />} onClick={() => dispatch({ type: 'restoreFlow', id: flow.id })} />
+      ) : (
+        flow.status === 'planned' && (
+          <Popconfirm title={`Cancel ${flow.reason}?`} description="It stays in the list; you can restore it." okText="Cancel it" cancelText="Keep" onConfirm={() => dispatch({ type: 'cancelFlow', id: flow.id })}>
+            <Button type="text" size="small" aria-label="Cancel" icon={<StopOutlined />} />
+          </Popconfirm>
+        )
+      )}
     </Flex>
   )
 }
@@ -280,6 +340,7 @@ function HolidaysCard() {
   const { state, derived: d, dispatch } = useStore()
   const [modal, setModal] = useState<{ open: boolean; holiday?: Holiday }>({ open: false })
   const [showAll, setShowAll] = useState(false)
+  const phone = useIsPhone()
   const upcoming = state.holidays.filter((h) => h.date >= d.today)
   const list = showAll ? upcoming : upcoming.slice(0, 8)
   return (
@@ -293,11 +354,13 @@ function HolidaysCard() {
       }
     >
       {list.map((h) => (
-        <Flex key={h.date} justify="space-between" align="center" style={{ paddingBottom: 8, borderBottom: `1px solid ${palette.line}` }}>
-          <Flex gap={12} align="center">
-            <span className="num" style={{ width: 120 }}>{shortDate(h.date)} {h.date.slice(2, 4)}</span>
-            <Typography.Text>{h.name}</Typography.Text>
-            {h.approx && <Tag color="warning">≈ approx</Tag>}
+        <Flex key={h.date} justify="space-between" align="center" gap={8} style={{ paddingBottom: 8, borderBottom: `1px solid ${palette.line}` }}>
+          <Flex gap={phone ? 2 : 12} align={phone ? 'start' : 'center'} vertical={phone} style={{ minWidth: 0 }}>
+            <span className="num" style={{ width: phone ? undefined : 120, color: phone ? palette.muted : undefined, fontSize: phone ? 13 : undefined }}>{shortDate(h.date)} {h.date.slice(2, 4)}</span>
+            <Flex gap={8} align="center" wrap>
+              <Typography.Text>{h.name}</Typography.Text>
+              {h.approx && <Tag color="warning">≈ approx</Tag>}
+            </Flex>
           </Flex>
           <Flex gap={2}>
             <Button type="text" size="small" aria-label="Edit day" icon={<EditOutlined />} onClick={() => setModal({ open: true, holiday: h })} />
