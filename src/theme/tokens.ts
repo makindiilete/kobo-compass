@@ -72,6 +72,6 @@ export const antdTheme: ThemeConfig = {
     DatePicker: { colorBgContainer: palette.sidebar },
     Button: { primaryColor: palette.goldInk, fontWeight: 600 },
     Segmented: { itemSelectedBg: palette.raised, trackBg: palette.sidebar },
-    Tooltip: { colorBgSpotlight: palette.raised },
+    Tooltip: { colorBgSpotlight: palette.raised, colorTextLightSolid: palette.text },
   },
 }
