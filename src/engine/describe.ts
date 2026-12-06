@@ -21,8 +21,12 @@ export function describeMove(row: LedgerRow, state: State, bills: BillPlan[]): {
     }
     case 'invest':
       return { title: `Send ${amount} to ${PLACE[row.place] ?? row.place} before ${cutoff}`, detail: row.note ? `From: ${row.note}.${row.moved ? ` Moved from ${shortDate(row.moved.from)} (${row.moved.why}).` : ''}` : '' }
-    case 'request':
-      return { title: `Request ${amount} from the MMF before ${cutoff}`, detail: `${row.label.replace(/^Request /, 'For ')}. It stops earning today and lands in time. ${row.note ?? ''}`.trim() }
+    case 'request': {
+      const bill = bills.find((b) => b.requestOn === row.date && row.label.includes(b.reason))
+      const due = bill ? ` (${naira(bill.amount)}, due ${shortDate(bill.due)})` : ''
+      const via = bill && bill.viaFund724 > 0 ? ` ${naira(bill.viaFund724)} more is already waiting in Fund 724.` : ''
+      return { title: `Request ${amount} from the MMF before ${cutoff}`, detail: `For ${bill?.reason ?? 'a bill'}${due}. It stops earning today and lands by ${bill ? shortDate(bill.haveBy) : 'the due date'}.${via}` }
+    }
     case 'divert':
       return { title: `Put ${amount} in Fund 724 instead of the MMF`, detail: `${row.note ?? ''}. It waits in Fund 724 and pays out in minutes when the bill is due.` }
     case 'lock':
