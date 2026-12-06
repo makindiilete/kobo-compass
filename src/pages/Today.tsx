@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { FlowModal } from '../components/FlowModal'
 import { Section } from '../components/Section'
 import { TransactionModal } from '../components/TransactionModal'
+import { Diff, WhatIfCompare } from '../components/WhatIfCompare'
 import { daysBetween } from '../engine/calendar'
 import { idleCost, PRODUCT_NAMES, PRODUCTS, type BillView } from '../engine/derive'
 import { describeMove } from '../engine/describe'
@@ -38,7 +39,8 @@ function greeting(): string {
 }
 
 export function TodayPage() {
-  const { state, derived: d, isSample } = useStore()
+  const { state, derived: d, isSample, real, whatIf } = useStore()
+  const trying = Boolean(whatIf.steps?.length)
   const [logOpen, setLogOpen] = useState(false)
   const [settleFlow, setSettleFlow] = useState<Flow>()
   const [preset, setPreset] = useState<{ potId?: string; kind?: 'in' | 'out' | 'move' }>()
@@ -77,6 +79,12 @@ export function TodayPage() {
           Log a transaction
         </Button>
       </Flex>
+
+      {trying && (
+        <Section title="What changes" info="Your saved plan against the what-if trial. Every figure on every menu shows the trial until you apply or discard it.">
+          <WhatIfCompare />
+        </Section>
+      )}
 
       <CutoffBanner />
 
@@ -219,6 +227,11 @@ export function TodayPage() {
             {naira(d.year.interest[d.plan])}
           </span>
           <Typography.Text type="secondary">{PRODUCT_NAMES[d.plan]} · your plan</Typography.Text>
+          {trying && (
+            <Typography.Text>
+              <Diff value={d.year.interest[d.plan] - real.derived.year.interest[d.plan]} /> vs your saved plan
+            </Typography.Text>
+          )}
           <Flex vertical gap={10}>
             {PRODUCTS.map((p) => (
               <Flex key={p} vertical gap={2}>

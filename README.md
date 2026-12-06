@@ -97,6 +97,31 @@ Other ways to change your mind:
 - **Pots → Transactions**: edit or delete a logged transaction. Deleting one that settled a planned move puts that move back to planned.
 - **Undo last change** (Plan and Pots) steps back one change at a time.
 
+### 3.1 Try a what-if (nothing is saved)
+
+Want to see what happens before you decide? Press **What if…** (sidebar on a laptop, top right on a phone) and try a change:
+
+| Trial | Example |
+|---|---|
+| **Monthly** | Save ₦1,070,000 a month instead of ₦570,000, from Dec 2026 (optionally until a month) |
+| **In once** | Contract gig: +₦500,000 on 28 Dec |
+| **Out once** | New laptop: −₦900,000 on 15 Jan |
+| **Rate** | GT MMF at 15% from 1 Feb |
+
+```
+ your saved plan ──────────────┐
+                               ├─► every menu shows plan + trial
+ trial changes (this device) ──┘    (banner on every page: "nothing is saved")
+
+ Apply   → the trial becomes ONE change in your plan (one undo step) → syncs to the Gist
+ Discard → the trial is dropped; your plan was never touched
+```
+
+- Every menu follows the trial: Today, Compare, Plan, next move and bill notes. **Today → What changes** shows your plan against the trial (interest, savings, the next dividend, and bills paid differently).
+- You can stack several changes, and edits you make on **Plan** while a trial is on join it. Remove one with its ✕ tag.
+- The trial is kept in this browser only. It survives a reload, but it never syncs to your other device or the Gist, and Telegram reminders ignore it.
+- You can't log real money while a trial is on. Apply or discard it first.
+
 ---
 
 ## 4. How the money engine works

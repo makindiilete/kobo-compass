@@ -45,3 +45,21 @@ export function saveSync(sync: SyncSettings | undefined): void {
   if (sync) localStorage.setItem(SYNC_KEY, JSON.stringify(sync))
   else localStorage.removeItem(SYNC_KEY)
 }
+
+const WHAT_IF_KEY = 'kobo-compass/what-if'
+
+/** A what-if trial in progress. Kept in this browser only: it never goes to the Gist. */
+export function loadWhatIf<T>(): T | undefined {
+  const raw = localStorage.getItem(WHAT_IF_KEY)
+  if (!raw) return undefined
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    return undefined
+  }
+}
+
+export function saveWhatIf<T>(trial: T | undefined): void {
+  if (trial) localStorage.setItem(WHAT_IF_KEY, JSON.stringify(trial))
+  else localStorage.removeItem(WHAT_IF_KEY)
+}

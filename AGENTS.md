@@ -50,10 +50,11 @@ src/
 │   ├── derive.ts      everything the menus show, from one call: derive(state, now)
 │   ├── describe.ts    the next move in plain English
 │   ├── reminder.ts    the Telegram message (used by scripts/remind.ts)
+│   ├── whatif.ts      your plan vs a what-if trial (compareWhatIf)
 │   ├── format.ts      ₦ and date formatting
 │   ├── holidays.ts    Nigerian public holidays (public data)
 │   └── sample.ts      a FICTIONAL plan for tests and the first-run demo
-├── store/             reducer.ts (change log + undo), local.ts, gist.ts, StoreContext.tsx, useStore.ts
+├── store/             reducer.ts (change log + undo), local.ts, gist.ts, StoreContext.tsx, useStore.ts, whatIf.ts (trial builders)
 ├── pages/             Today, Compare, Plan, Pots, Settings
 ├── components/        shared antd-based parts (TransactionModal, FlowModal, InterestChart, Section, Info, Shell)
 └── theme/             antd theme tokens (Night Ledger palette)
@@ -75,6 +76,7 @@ scripts/remind.ts      Telegram reminder, run by GitHub Actions (reuses src/engi
 8. **Bill routing order:** money parked in Fund 724 → money coming in that day → a request from the product.
 9. **Every product sees the same money in and out** (Compare is fair). Only the product rules differ.
 10. **Every kobo is kept:** for each product, `balance(end) = money in − money out + interest`. There is a test for it; keep it green.
+11. **What-if trials never reach the Gist.** A trial is `WhatIfStep[]` in localStorage (`kobo-compass/what-if`); the store shows `plan + trial` but saves and syncs only the real plan. Only plan edits (`PlanAction`) may go into a trial; real money (transactions, pots, restore) is refused while one is on. **Apply** = one `applyWhatIf` action (one undo step, one change-log line).
 
 ### How to add a rule or a product
 
@@ -92,7 +94,7 @@ scripts/remind.ts      Telegram reminder, run by GitHub Actions (reuses src/engi
 - Colours and fonts come from `src/theme/tokens.ts` through `ConfigProvider` and `theme.useToken()`. Don't hard-code new hex colours in pages.
 - Every card has an ⓘ `Tooltip` explaining the figure in plain words.
 - **Today:** an equal two-column grid. **Upcoming bills must be visible without scrolling** (row 2).
-- Phone: bottom tab bar. Laptop: sidebar, full width.
+- Phone: bottom tab bar. Laptop: sidebar, full width. On a phone (`useIsPhone()`, ≤900px) tables become `StackedList` rows and `Section` puts its extra under the title; never ship a table that cuts columns off on a phone.
 - Pages read `useDerived()`; they never compute money themselves.
 
 ---

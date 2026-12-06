@@ -1,10 +1,13 @@
-import { AppstoreOutlined, CalendarOutlined, LineChartOutlined, SettingOutlined, WalletOutlined } from '@ant-design/icons'
-import { Alert, Badge, Flex, Typography } from 'antd'
+import { AppstoreOutlined, CalendarOutlined, ExperimentOutlined, LineChartOutlined, SettingOutlined, WalletOutlined } from '@ant-design/icons'
+import { Alert, Badge, Button, Flex, Typography } from 'antd'
+import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { PRODUCT_NAMES } from '../engine/derive'
 import { SYNC_TEXT } from '../store/syncText'
 import { useStore } from '../store/useStore'
 import { fonts, palette } from '../theme/tokens'
+import { WhatIfBanner } from './WhatIfBanner'
+import { WhatIfDrawer } from './WhatIfDrawer'
 
 const LINKS = [
   { to: '/today', label: 'Today', icon: <AppstoreOutlined /> },
@@ -25,8 +28,10 @@ export function Logo({ size = 32 }: { size?: number }) {
 }
 
 export function Shell() {
-  const { state, sync, isSample } = useStore()
+  const { state, sync, isSample, whatIf } = useStore()
   const navigate = useNavigate()
+  const [whatIfOpen, setWhatIfOpen] = useState(false)
+  const openWhatIf = () => (whatIf.start(), setWhatIfOpen(true))
   const s = SYNC_TEXT[sync.status]
   const links = LINKS.map((l) => (
     <NavLink key={l.to} to={l.to} className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}>
@@ -44,6 +49,9 @@ export function Shell() {
         <Flex vertical gap={4}>
           {links}
         </Flex>
+        <Button icon={<ExperimentOutlined />} onClick={openWhatIf} block>
+          What if…
+        </Button>
         <Flex vertical gap={4} style={{ marginTop: 'auto', padding: 12, borderRadius: 12, background: palette.card, border: `1px solid ${palette.line}` }}>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             Your plan
@@ -53,6 +61,12 @@ export function Shell() {
         </Flex>
       </nav>
       <main className="main">
+        <Flex justify="end" className="phone-only" style={{ marginBottom: 12 }}>
+          <Button size="small" icon={<ExperimentOutlined />} onClick={openWhatIf}>
+            What if…
+          </Button>
+        </Flex>
+        <WhatIfBanner onOpen={() => setWhatIfOpen(true)} />
         {isSample && (
           <Alert
             type="info"
@@ -77,6 +91,7 @@ export function Shell() {
       <nav className="bottom-tabs" aria-label="Main">
         {links}
       </nav>
+      <WhatIfDrawer open={whatIfOpen} onClose={() => setWhatIfOpen(false)} />
     </div>
   )
 }

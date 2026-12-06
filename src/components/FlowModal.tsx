@@ -5,6 +5,7 @@ import { fromKobo, toKobo } from '../engine/format'
 import type { Flow, FlowKind, FlowStatus } from '../engine/types'
 import { newId } from '../store/reducer'
 import { useStore } from '../store/useStore'
+import { formatNaira, parseNaira } from './moneyInput'
 
 interface Values {
   kind: FlowKind
@@ -99,8 +100,8 @@ export function FlowModal({ open, onClose, flow }: Props) {
             style={{ width: '100%' }}
             prefix="₦"
             precision={0}
-            formatter={(v) => (v === undefined || v === null || `${v}` === '' ? '' : Number(v).toLocaleString('en-NG'))}
-            parser={(v) => Number((v ?? '').replace(/[^\d.]/g, ''))}
+            formatter={formatNaira}
+            parser={parseNaira}
           />
         </Form.Item>
         <Flex gap={12}>

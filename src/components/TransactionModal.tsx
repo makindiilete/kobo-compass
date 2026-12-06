@@ -7,6 +7,7 @@ import type { Flow, PotTxn } from '../engine/types'
 import { newId } from '../store/reducer'
 import { useStore } from '../store/useStore'
 import { palette } from '../theme/tokens'
+import { parseNaira } from './moneyInput'
 
 type Kind = 'in' | 'out' | 'move' | 'statement'
 
@@ -42,7 +43,8 @@ const DATE = 'YYYY-MM-DD'
 const isIn = (f: Flow) => f.kind === 'income' || f.kind === 'return'
 
 export function TransactionModal({ open, onClose, editing, settleFlow, preset }: Props) {
-  const { state, derived, dispatch } = useStore()
+  const { state, derived, dispatch, whatIf } = useStore()
+  const trying = whatIf.steps !== null
   const { message } = App.useApp()
   const [form] = Form.useForm<Values>()
   const cal = useMemo(() => new WorkCalendar(state.holidays), [state.holidays])
@@ -185,9 +187,11 @@ export function TransactionModal({ open, onClose, editing, settleFlow, preset }:
       title={editing ? 'Edit transaction' : 'Log a transaction'}
       okText="Save and recalculate"
       onOk={() => form.submit()}
+      okButtonProps={{ disabled: trying }}
       destroyOnHidden
       width={560}
     >
+      {trying && <Alert type="warning" showIcon style={{ marginTop: 12 }} title="A what-if trial is on" description="Real money is logged against your saved plan. Apply or discard the trial first." />}
       <Form form={form} layout="vertical" onFinish={onFinish} requiredMark style={{ marginTop: 16 }} initialValues={{ kind: 'in', settles: ADD_TO_PLAN }}>
         <Form.Item name="kind" style={{ marginBottom: 16 }}>
           <Segmented
@@ -215,7 +219,7 @@ export function TransactionModal({ open, onClose, editing, settleFlow, preset }:
             prefix="₦"
             precision={2}
             formatter={(v) => (v === undefined || v === null || `${v}` === '' ? '' : Number(v).toLocaleString('en-NG', { maximumFractionDigits: 2 }))}
-            parser={(v) => Number((v ?? '').replace(/[^\d.]/g, ''))}
+            parser={parseNaira}
           />
         </Form.Item>
 

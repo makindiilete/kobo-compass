@@ -21,7 +21,11 @@ export type Action =
   | { type: 'saveHoliday'; holiday: Holiday; previousDate?: string }
   | { type: 'deleteHoliday'; date: string }
   | { type: 'saveSettings'; settings: Settings }
+  | { type: 'applyWhatIf'; actions: PlanAction[]; summary: string }
   | { type: 'undo' }
+
+/** The edits a what-if trial may hold: changes to the plan, never real money. */
+export type PlanAction = Extract<Action, { type: 'saveFlow' | 'cancelFlow' | 'restoreFlow' | 'deleteFlow' | 'saveRate' | 'deleteRate' | 'saveHoliday' | 'deleteHoliday' | 'saveSettings' }>
 
 export interface History {
   state: State
@@ -45,6 +49,11 @@ export function apply(state: State, action: Exclude<Action, { type: 'undo' | 'lo
   switch (action.type) {
     case 'replace':
       return log(action.state, 'Restored from a backup file')
+    case 'applyWhatIf': {
+      // Every trial edit at once, logged as one change (and undone as one).
+      const next = action.actions.reduce<State>((s, a) => apply(s, a), state)
+      return log({ ...next, changes: state.changes }, `Applied what-if: ${action.summary}`)
+    }
     case 'saveFlow': {
       const exists = state.flows.some((f) => f.id === action.flow.id)
       const flows = exists ? state.flows.map((f) => (f.id === action.flow.id ? action.flow : f)) : [...state.flows, action.flow]

@@ -1,18 +1,24 @@
+import { App } from 'antd'
 import { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { derive, type Derived } from '../engine/derive'
 import { sampleState } from '../engine/sample'
 import type { State } from '../engine/types'
 import { createGist, gistUpdatedAt, readGist, writeGist, type Remote } from './gist'
-import { loadState, loadSync, saveState, saveSync, type SyncSettings } from './local'
-import { historyReducer, type Action } from './reducer'
+import { loadState, loadSync, loadWhatIf, saveState, saveSync, saveWhatIf, type SyncSettings } from './local'
+import { apply, historyReducer, type Action } from './reducer'
+import { isPlanAction, pageEdit, type WhatIfStep } from './whatIf'
 
 export type SyncStatus = 'off' | 'loading' | 'saved' | 'saving' | 'unsaved' | 'conflict' | 'error'
 
 export interface Store {
+  /** What the menus show: your plan, or your plan plus the what-if trial while one is on. */
   state: State
   derived: Derived
   dispatch: (action: Action) => void
   canUndo: boolean
+  /** Your saved plan, whatever the trial says; used to show what a trial changes. */
+  real: { state: State; derived: Derived }
+  whatIf: WhatIf
   /** True until real data is loaded: the app shows the fictional sample plan. */
   isSample: boolean
   sync: { status: SyncStatus; message?: string; settings?: SyncSettings; remote?: Remote }
@@ -20,6 +26,18 @@ export interface Store {
   disconnect(): void
   syncNow(): Promise<void>
   resolveConflict(keep: 'mine' | 'theirs'): Promise<void>
+}
+
+/** A trial of plan changes, kept in this browser only and never synced until applied. */
+export interface WhatIf {
+  /** The trial's changes, or null when no trial is on. */
+  steps: WhatIfStep[] | null
+  start(): void
+  add(step: WhatIfStep): void
+  remove(id: string): void
+  /** Turn the trial into one real change (one undo step) and end it. */
+  apply(): void
+  discard(): void
 }
 
 export const StoreContext = createContext<Store | null>(null)
@@ -47,11 +65,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(id)
   }, [])
   const derived = useMemo(() => derive(state, now), [state, now])
+  const { message: toast } = App.useApp()
+
+  // The what-if trial: your plan plus its changes, worked out the same way. Saving and sync below use only `state`.
+  const [steps, setSteps] = useState<WhatIfStep[] | null>(() => loadWhatIf<WhatIfStep[]>() ?? null)
+  useEffect(() => saveWhatIf(steps ?? undefined), [steps])
+  const trialState = useMemo(
+    () => (steps ? { ...steps.flatMap((s) => s.actions).reduce<State>((s, a) => apply(s, a), state), changes: state.changes } : state),
+    [steps, state],
+  )
+  const trialDerived = useMemo(() => (steps ? derive(trialState, now) : derived), [steps, trialState, now, derived])
 
   const dispatch = useCallback((action: Action) => {
     if (action.type === 'load') savedRef.current = action.state
     dispatchRaw(action)
   }, [])
+
+  // While a trial is on, page edits go into it; real money waits until the trial ends.
+  const shownDispatch = useCallback(
+    (action: Action) => {
+      if (!steps) return dispatch(action)
+      if (action.type === 'undo') setSteps(steps.slice(0, -1))
+      else if (isPlanAction(action)) setSteps([...steps, pageEdit(action, trialState)])
+      else void toast.warning('Leave what-if (Apply or Discard) to log real money.')
+    },
+    [steps, dispatch, trialState, toast],
+  )
+
+  const whatIf: WhatIf = {
+    steps,
+    start: () => setSteps((s) => s ?? []),
+    add: (step) => setSteps((s) => [...(s ?? []), step]),
+    remove: (id) => setSteps((s) => s && s.filter((x) => x.id !== id)),
+    apply: () => {
+      if (steps?.length) {
+        dispatch({ type: 'applyWhatIf', actions: steps.flatMap((s) => s.actions), summary: steps.map((s) => s.label).join('; ') })
+        void toast.success('Applied to your plan. Every figure has been recalculated.')
+      }
+      setSteps(null)
+    },
+    discard: () => setSteps(null),
+  }
 
   const push = useCallback(async (s: SyncSettings, current: State) => {
     setStatus('saving')
@@ -181,10 +235,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const value: Store = {
-    state,
-    derived,
-    dispatch,
-    canUndo: history.past.length > 0,
+    state: trialState,
+    derived: trialDerived,
+    dispatch: shownDispatch,
+    canUndo: steps ? steps.length > 0 : history.past.length > 0,
+    real: { state, derived },
+    whatIf,
     isSample,
     sync: { status, message, settings, remote },
     connect,
