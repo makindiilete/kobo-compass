@@ -3,6 +3,7 @@ import { Alert, App, Badge, Button, DatePicker, Descriptions, Flex, Form, Input,
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect } from 'react'
 import { Section } from '../components/Section'
+import { SYNC_TEXT } from '../store/syncText'
 import { fromKobo, toKobo } from '../engine/format'
 import type { Settings, State } from '../engine/types'
 import { useStore } from '../store/useStore'
@@ -48,7 +49,7 @@ function SyncCard() {
             size="small"
             column={1}
             items={[
-              { key: 's', label: 'Status', children: <Badge status={sync.status === 'saved' ? 'success' : sync.status === 'error' ? 'error' : sync.status === 'conflict' ? 'warning' : 'processing'} text={sync.status} /> },
+              { key: 's', label: 'Status', children: <Badge status={SYNC_TEXT[sync.status].status} text={SYNC_TEXT[sync.status].text} /> },
               { key: 'g', label: 'Gist', children: <Typography.Text copyable code>{sync.settings!.gistId}</Typography.Text> },
               { key: 't', label: 'Last synced', children: sync.settings!.syncedAt ? new Date(sync.settings!.syncedAt).toLocaleString('en-GB') : 'Not yet' },
             ]}

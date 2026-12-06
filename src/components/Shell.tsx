@@ -2,7 +2,7 @@ import { AppstoreOutlined, CalendarOutlined, LineChartOutlined, SettingOutlined,
 import { Alert, Badge, Flex, Typography } from 'antd'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { PRODUCT_NAMES } from '../engine/derive'
-import type { SyncStatus } from '../store/StoreContext'
+import { SYNC_TEXT } from '../store/syncText'
 import { useStore } from '../store/useStore'
 import { fonts, palette } from '../theme/tokens'
 
@@ -13,16 +13,6 @@ const LINKS = [
   { to: '/pots', label: 'Pots', icon: <WalletOutlined /> },
   { to: '/settings', label: 'Settings', icon: <SettingOutlined /> },
 ]
-
-const SYNC_TEXT: Record<SyncStatus, { text: string; status: 'success' | 'processing' | 'warning' | 'error' | 'default' }> = {
-  off: { text: 'Only on this device', status: 'default' },
-  loading: { text: 'Loading from your Gist…', status: 'processing' },
-  saved: { text: 'Synced · phone and laptop', status: 'success' },
-  saving: { text: 'Saving…', status: 'processing' },
-  unsaved: { text: 'Saving shortly…', status: 'processing' },
-  conflict: { text: 'Changed on another device', status: 'warning' },
-  error: { text: "Couldn't sync", status: 'error' },
-}
 
 export function Logo({ size = 32 }: { size?: number }) {
   return (
