@@ -69,7 +69,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // The what-if trial: your plan plus its changes, worked out the same way. Saving and sync below use only `state`.
   const [steps, setSteps] = useState<WhatIfStep[] | null>(() => loadWhatIf<WhatIfStep[]>() ?? null)
-  useEffect(() => saveWhatIf(steps ?? undefined), [steps])
+  useEffect(() => {
+    saveWhatIf(steps ?? undefined)
+  }, [steps])
   const trialState = useMemo(
     () => (steps ? { ...steps.flatMap((s) => s.actions).reduce<State>((s, a) => apply(s, a), state), changes: state.changes } : state),
     [steps, state],

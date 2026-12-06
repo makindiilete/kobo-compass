@@ -27,10 +27,14 @@ body { font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; 
 @media (max-width: 900px) {
   .phone-only { display: flex !important; }
   .section-extra { overflow-x: auto; max-width: 100%; }
+  /* Phone app shell: content scrolls in its own area and the tab bar sits under it in normal flow.
+     A position: fixed bar drifts up in iOS Safari when its toolbar resizes the page, leaving a gap below. */
+  html, body, #root { height: 100%; overflow: hidden; }
+  .shell { flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; }
   .sidebar { display: none; }
-  .main { padding: 18px 14px 96px; }
+  .main { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; padding: 18px 14px 24px; }
   .grid-2, .grid-3 { grid-template-columns: 1fr; }
-  .bottom-tabs { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: #0f151d; border-top: 1px solid #222d3a; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); justify-content: space-around; }
+  .bottom-tabs { display: flex; flex: none; position: relative; z-index: 20; background: #0f151d; border-top: 1px solid #222d3a; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); justify-content: space-around; }
   .bottom-tabs .nav-link { flex-direction: column; gap: 2px; height: auto; padding: 6px 10px; font-size: 11px; box-shadow: none; background: transparent; }
   .bottom-tabs .nav-link.active { color: #f4b740; }
 }

@@ -1,7 +1,7 @@
 import { AppstoreOutlined, CalendarOutlined, ExperimentOutlined, LineChartOutlined, SettingOutlined, WalletOutlined } from '@ant-design/icons'
 import { Alert, Badge, Button, Flex, Typography } from 'antd'
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { PRODUCT_NAMES } from '../engine/derive'
 import { SYNC_TEXT } from '../store/syncText'
 import { useStore } from '../store/useStore'
@@ -31,6 +31,12 @@ export function Shell() {
   const { state, sync, isSample, whatIf } = useStore()
   const navigate = useNavigate()
   const [whatIfOpen, setWhatIfOpen] = useState(false)
+  // On a phone the content scrolls inside <main>: start each menu at its top.
+  const mainRef = useRef<HTMLElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => {
+    mainRef.current?.scrollTo(0, 0)
+  }, [pathname])
   const openWhatIf = () => (whatIf.start(), setWhatIfOpen(true))
   const s = SYNC_TEXT[sync.status]
   const links = LINKS.map((l) => (
@@ -60,7 +66,7 @@ export function Shell() {
           <Badge status={s.status} text={<span style={{ color: palette.muted, fontSize: 12 }}>{s.text}</span>} />
         </Flex>
       </nav>
-      <main className="main">
+      <main className="main" ref={mainRef}>
         <Flex justify="end" className="phone-only" style={{ marginBottom: 12 }}>
           <Button size="small" icon={<ExperimentOutlined />} onClick={openWhatIf}>
             What if…
