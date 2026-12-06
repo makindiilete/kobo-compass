@@ -13,7 +13,7 @@ Live: **https://makindiilete.github.io/kobo-compass/** · installable on your ph
 ## Contents
 
 1. [What it does](#1-what-it-does)
-2. [The four menus](#2-the-four-menus)
+2. [The five menus](#2-the-five-menus)
 3. [Changing your mind: the main feature](#3-changing-your-mind-the-main-feature)
 4. [How the money engine works](#4-how-the-money-engine-works)
 5. [The data model](#5-the-data-model)
@@ -42,7 +42,7 @@ Every number on every page is **worked out from one list of money events**. Noth
 
 ---
 
-## 2. The four menus
+## 2. The five menus
 
 | Menu | What you see | Screenshot |
 |---|---|---|
@@ -246,7 +246,7 @@ How saving works:
            Settings shows: "Load the other device's" or "Keep this device's"
 ```
 
-The sidebar shows the sync status: *Synced · phone and laptop*, *Saving…*, *Changed on another device*, or *Couldn't sync*.
+The sidebar shows the sync status: *Only on this device* (no Gist connected yet), *Loading from your Gist…*, *Saving shortly…* (an edit waiting its 1.5 s), *Saving…*, *Synced · phone and laptop*, *Changed on another device*, or *Couldn't sync*.
 
 ---
 
@@ -254,6 +254,7 @@ The sidebar shows the sync status: *Synced · phone and laptop*, *Saving…*, *C
 
 A GitHub Actions workflow ([`.github/workflows/reminders.yml`](.github/workflows/reminders.yml)) runs on **weekdays at 10:27 and 12:57 Lagos time**. It reads your Gist, runs **the same engine** as the app, and messages you on Telegram:
 
+- Each run knows which schedule started it, so a late start never swaps the messages. A last call that starts after 2:00pm stays quiet; a morning message that starts after 2:00pm says the cut-off has passed.
 - **10:27**: what you need to do today and tomorrow (park salary, send to the MMF, request a withdrawal before 2:00pm…).
 - **12:57**: a last call, only if something is due today, about an hour before the cut-off.
 - It stays quiet when nothing is due.
@@ -274,7 +275,7 @@ A GitHub Actions workflow ([`.github/workflows/reminders.yml`](.github/workflows
 
 5. Test it: **Actions → Telegram reminders → Run workflow** (choose `morning` or `cutoff`). The log only says `sent` or `nothing due`.
 
-> GitHub may delay scheduled runs by a few minutes at busy times; the times are chosen to leave room before 2:00pm.
+> GitHub can start scheduled runs late at busy times, usually by minutes, sometimes by more. The 10:27 run leaves room before 2:00pm, and the rules above cover longer delays.
 
 ---
 
@@ -371,7 +372,7 @@ Two gitignored files are for your own machine only:
 ## 12. Privacy
 
 - This repository is **public** and contains **no personal figures**. Tests and screenshots use a fictional sample plan.
-- Your data lives in a **secret Gist** and in your browsers. The token is stored only in each browser's local storage and is sent only to `api.github.com`.
+- Your data lives in a **secret Gist** and in your browsers. The token is stored only in each browser's local storage and is sent only to GitHub: `api.github.com`, and `gist.githubusercontent.com` when the data file is too large for the API to return in full.
 - The service worker never caches GitHub API responses.
 - The reminder workflow's public log prints only `sent`, `nothing due` or an error message, never amounts or names.
 - A secret Gist is unlisted, not encrypted: anyone with its exact URL can read it. Don't share the link.

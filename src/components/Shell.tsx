@@ -69,7 +69,7 @@ export function Shell() {
             showIcon
             style={{ marginBottom: 20 }}
             title="You are looking at a made-up sample plan."
-            description="Connect your private Gist in Settings to load your own figures. Nothing here is real money."
+            description="Connect your private Gist in Settings (the first card, “Sync with a private Gist”) to load your own figures. Nothing here is real money."
             action={<a onClick={() => navigate('/settings')}>Open Settings</a>}
           />
         )}

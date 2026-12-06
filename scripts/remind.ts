@@ -2,7 +2,7 @@
  * Weekday Telegram reminder, run by .github/workflows/reminders.yml.
  * PUBLIC LOGS: this script must never print amounts, names or any data.
  */
-import { derive } from '../src/engine/derive'
+import { derive, lagosNow } from '../src/engine/derive'
 import { reminderMessage, type Slot } from '../src/engine/reminder'
 import { readGist } from '../src/store/gist'
 
@@ -14,10 +14,10 @@ const need = (name: string): string => {
 
 async function main() {
   const now = new Date()
-  // 09:27 UTC is the morning run (10:27 Lagos); 11:57 UTC is the cut-off run.
-  const slot: Slot = (process.env.SLOT as Slot | undefined) || (now.getUTCHours() >= 11 ? 'cutoff' : 'morning')
+  // The workflow says which reminder this is (from the cron that fired); by hand it defaults to morning.
+  const slot: Slot = process.env.SLOT === 'cutoff' ? 'cutoff' : 'morning'
   const { state } = await readGist(need('GIST_TOKEN'), need('GIST_ID'))
-  const text = reminderMessage(state, derive(state, now), slot)
+  const text = reminderMessage(state, derive(state, now), slot, lagosNow(now).time)
   if (!text) {
     console.log(`${slot}: nothing due`)
     return

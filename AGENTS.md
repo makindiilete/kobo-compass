@@ -55,7 +55,7 @@ src/
 │   └── sample.ts      a FICTIONAL plan for tests and the first-run demo
 ├── store/             reducer.ts (change log + undo), local.ts, gist.ts, StoreContext.tsx, useStore.ts
 ├── pages/             Today, Compare, Plan, Pots, Settings
-├── components/        shared antd-based parts (TransactionModal, StatCard, InterestChart…)
+├── components/        shared antd-based parts (TransactionModal, FlowModal, InterestChart, Section, Info, Shell)
 └── theme/             antd theme tokens (Night Ledger palette)
 scripts/remind.ts      Telegram reminder, run by GitHub Actions (reuses src/engine)
 .github/workflows/     pages.yml (deploy), reminders.yml (weekday cron)

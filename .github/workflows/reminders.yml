@@ -27,7 +27,8 @@ jobs:
       - run: npm ci
       - run: npm run remind
         env:
-          SLOT: ${{ inputs.slot }}
+          # The slot comes from which cron fired, not the clock: GitHub can start scheduled runs late.
+          SLOT: ${{ inputs.slot || (github.event.schedule == '57 11 * * 1-5' && 'cutoff') || 'morning' }}
           GIST_TOKEN: ${{ secrets.GIST_TOKEN }}
           GIST_ID: ${{ secrets.GIST_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
