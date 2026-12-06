@@ -7,6 +7,7 @@ import type { Flow, Holiday, Pot, PotTxn, RateEntry, Settings, State } from '../
  */
 export type Action =
   | { type: 'load'; state: State }
+  | { type: 'replace'; state: State }
   | { type: 'saveFlow'; flow: Flow }
   | { type: 'cancelFlow'; id: string }
   | { type: 'restoreFlow'; id: string }
@@ -42,6 +43,8 @@ export function historyReducer(history: History, action: Action): History {
 
 export function apply(state: State, action: Exclude<Action, { type: 'undo' | 'load' }>): State {
   switch (action.type) {
+    case 'replace':
+      return log(action.state, 'Restored from a backup file')
     case 'saveFlow': {
       const exists = state.flows.some((f) => f.id === action.flow.id)
       const flows = exists ? state.flows.map((f) => (f.id === action.flow.id ? action.flow : f)) : [...state.flows, action.flow]

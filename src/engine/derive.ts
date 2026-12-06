@@ -32,6 +32,8 @@ export interface PlanVsReality {
   /** What your pots show you put in, less what you took out (interest not counted). */
   actual: Kobo
   gap: Kobo
+  /** Money taken out as planned (takeOuts and bills done by today). */
+  takenOut: Kobo
   status: 'on track' | 'ahead' | 'to put in'
   /** Planned money that is due but not logged yet. */
   pending: Flow[]
@@ -154,6 +156,7 @@ const sign = (f: Flow) => (f.kind === 'income' || f.kind === 'return' ? 1 : -1)
 export function planVsReality(state: State, today: IsoDate): PlanVsReality {
   const inPlan = new Set(state.pots.filter((p) => p.inPlan).map((p) => p.id))
   let planned = 0
+  let takenOut = 0
   const pending: Flow[] = []
   for (const f of state.flows) {
     if (f.status === 'cancelled') continue
@@ -163,6 +166,7 @@ export function planVsReality(state: State, today: IsoDate): PlanVsReality {
     // The plan's amount, on the day it really happened: interest and rates never count.
     planned += sign(f) * f.amount
     if (f.status === 'planned') pending.push(f)
+    else if (sign(f) < 0) takenOut += f.amount
   }
   let actual = 0
   for (const t of state.txns) {
@@ -173,7 +177,7 @@ export function planVsReality(state: State, today: IsoDate): PlanVsReality {
   const gap = actual - planned
   // Less than planned is money still to put in; up to ₦10,000 extra is on track; more is ahead.
   const status = gap < -100 ? 'to put in' : gap > 1_000_000 ? 'ahead' : 'on track'
-  return { planned, actual, gap, status, pending }
+  return { planned, actual, gap, takenOut, status, pending }
 }
 
 function billView(b: BillPlan, flow: Flow | undefined): BillView {

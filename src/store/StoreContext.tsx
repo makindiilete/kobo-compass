@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react'
 import { derive, type Derived } from '../engine/derive'
 import { sampleState } from '../engine/sample'
 import type { State } from '../engine/types'
@@ -8,7 +8,7 @@ import { historyReducer, type Action } from './reducer'
 
 export type SyncStatus = 'off' | 'loading' | 'saved' | 'saving' | 'unsaved' | 'conflict' | 'error'
 
-interface Store {
+export interface Store {
   state: State
   derived: Derived
   dispatch: (action: Action) => void
@@ -22,7 +22,7 @@ interface Store {
   resolveConflict(keep: 'mine' | 'theirs'): Promise<void>
 }
 
-const StoreContext = createContext<Store | null>(null)
+export const StoreContext = createContext<Store | null>(null)
 
 const DIRTY_KEY = 'kobo-compass/dirty'
 const PUSH_DELAY_MS = 1500
@@ -37,7 +37,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SyncStatus>(() => (loadSync() ? 'loading' : 'off'))
   const [message, setMessage] = useState<string>()
   const [remote, setRemote] = useState<Remote>()
-  const fromRemote = useRef(true)
+  // The state last saved or loaded: an effect run for that same state does nothing.
+  const savedRef = useRef<State>(history.state)
   const state = history.state
 
   // Every figure is worked out again when the state changes, and once a minute.
@@ -48,7 +49,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const derived = useMemo(() => derive(state, now), [state, now])
 
   const dispatch = useCallback((action: Action) => {
-    fromRemote.current = action.type === 'load'
+    if (action.type === 'load') savedRef.current = action.state
     dispatchRaw(action)
   }, [])
 
@@ -113,10 +114,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // Every edit is saved in this browser at once, and to the Gist shortly after.
   useEffect(() => {
-    if (fromRemote.current) {
-      fromRemote.current = false
-      return
-    }
+    if (state === savedRef.current) return
+    savedRef.current = state
     saveState(state)
     setIsSample(false)
     localStorage.setItem(DIRTY_KEY, '1')
@@ -194,14 +193,4 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     resolveConflict,
   }
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>
-}
-
-export function useStore(): Store {
-  const store = useContext(StoreContext)
-  if (!store) throw new Error('useStore must be used inside <StoreProvider>')
-  return store
-}
-
-export function useDerived(): Derived {
-  return useStore().derived
 }

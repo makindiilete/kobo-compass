@@ -110,3 +110,15 @@ describe('logging the parked salary', () => {
     expect(d.planVsReality.status).toBe('on track')
   })
 })
+
+describe('next move in words', () => {
+  it('explains the parked salary paying the school fees', async () => {
+    const { describeMove } = await import('./describe')
+    const s = sampleState()
+    const d = derive(s, at('2026-12-06T10:00:00Z'))
+    const m = describeMove(d.nextMove!, s, d.sim.bills)
+    expect(m.title).toBe('Park your December salary, ₦400,000, in Fund 724')
+    expect(m.detail).toContain('School fees (₦250,000) come out of it on Sat 2 Jan')
+    expect(m.detail).toContain('The other ₦150,000 plus interest joins the MMF on Mon 4 Jan.')
+  })
+})
