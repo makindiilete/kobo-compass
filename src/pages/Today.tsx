@@ -38,7 +38,7 @@ function greeting(): string {
 }
 
 export function TodayPage() {
-  const { state, derived: d } = useStore()
+  const { state, derived: d, isSample } = useStore()
   const [logOpen, setLogOpen] = useState(false)
   const [settleFlow, setSettleFlow] = useState<Flow>()
   const [preset, setPreset] = useState<{ potId?: string; kind?: 'in' | 'out' | 'move' }>()
@@ -81,7 +81,7 @@ export function TodayPage() {
       <CutoffBanner />
 
       <div className="grid-2">
-        <Section title="All your money · live" info="Every open pot at its real value right now, including the interest earned so far today. It ticks up as the day goes on." extra={<Typography.Text type="secondary" style={{ fontSize: 12 }}>includes today's interest so far</Typography.Text>}>
+        <Section title="All your money · live" info="Every open pot at its real value right now, including the interest earned so far today. It ticks up as the day goes on." extra={isSample ? <Tag color="warning">Sample figures · not yours</Tag> : <Typography.Text type="secondary" style={{ fontSize: 12 }}>includes today's interest so far</Typography.Text>}>
           <Flex align="baseline" gap={14} wrap>
             <span className="display num" style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.1 }}>
               {naira(live)}
