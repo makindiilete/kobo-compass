@@ -9,7 +9,7 @@ export type Action =
   | { type: 'load'; state: State }
   | { type: 'replace'; state: State }
   | { type: 'saveFlow'; flow: Flow }
-  | { type: 'cancelFlow'; id: string }
+  | { type: 'cancelFlow'; id: string; reason?: string }
   | { type: 'restoreFlow'; id: string }
   | { type: 'deleteFlow'; id: string }
   | { type: 'logTxn'; txn: PotTxn }
@@ -63,9 +63,12 @@ export function apply(state: State, action: Exclude<Action, { type: 'undo' | 'lo
     case 'restoreFlow': {
       const flow = state.flows.find((f) => f.id === action.id)
       if (!flow) return state
-      const status = action.type === 'cancelFlow' ? 'cancelled' : 'planned'
-      const flows = state.flows.map((f) => (f.id === action.id ? { ...f, status, actual: undefined } as Flow : f))
-      return log({ ...state, flows }, `${action.type === 'cancelFlow' ? 'Cancelled' : 'Restored'} ${flow.reason}`)
+      const cancelling = action.type === 'cancelFlow'
+      const status = cancelling ? 'cancelled' : 'planned'
+      const cancelReason = cancelling ? action.reason?.trim() || undefined : undefined
+      const flows = state.flows.map((f) => (f.id === action.id ? ({ ...f, status, actual: undefined, cancelReason } as Flow) : f))
+      const note = cancelReason ? ` — ${cancelReason}` : ''
+      return log({ ...state, flows }, `${cancelling ? 'Cancelled' : 'Restored'} ${flow.reason}${note}`)
     }
     case 'deleteFlow': {
       const flow = state.flows.find((f) => f.id === action.id)

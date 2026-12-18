@@ -67,7 +67,7 @@ function describe(action: PlanAction, state: State): string {
     case 'saveFlow':
       return `${action.flow.reason}: ${naira(action.flow.amount)} on ${shortDate(action.flow.date)}`
     case 'cancelFlow':
-      return `Cancel ${flowName(action.id)}`
+      return action.reason ? `Cancel ${flowName(action.id)} (${action.reason})` : `Cancel ${flowName(action.id)}`
     case 'restoreFlow':
       return `Restore ${flowName(action.id)}`
     case 'deleteFlow':

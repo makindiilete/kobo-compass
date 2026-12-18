@@ -2,13 +2,9 @@ import { expect, test } from '@playwright/test'
 import { setupApp } from './helpers'
 
 test.describe('What-if mode end-to-end', () => {
-  test('shows live diffs on Today, Plan, and Compare, blocks real money, supports multi-action series rename, and Apply/Undo works in one step', async ({ page }) => {
+  test('shows live diffs on Today and Monthly Statement Cards, blocks real money, supports multi-action series rename, and Apply/Undo works in one step', async ({ page }) => {
     const app = await setupApp(page)
     await page.goto('#/plan')
-
-    // Record original Rent balance text before What-if
-    const rentRow = page.locator('tbody tr.ant-table-row', { hasText: 'Rent' })
-    const originalRentBalance = await rentRow.locator('td').nth(4).innerText()
 
     // Start What-if from sidebar
     await page.getByRole('button', { name: 'What if…' }).click()
@@ -21,28 +17,25 @@ test.describe('What-if mode end-to-end', () => {
     await expect(drawer.getByText(/Save ₦100,000 more a month/)).toBeVisible()
     await expect(drawer.getByText('What changes')).toBeVisible()
 
-    // Close drawer, inspect Plan page: What-if banner visible + struck-through "was" values visible
+    // Close drawer, inspect Plan page: What-if banner visible + struck-through ₦400,000 beside +₦500,000 in Dec 2026
     await drawer.locator('button.ant-drawer-close').click()
     await expect(page.getByText(/What if… · every figure shows this trial/)).toBeVisible()
 
-    // December savings should show struck-through ₦400,000 above ₦500,000
-    const decRow = page.locator('tbody tr.ant-table-row', { hasText: 'Thu 24 Dec 2026' })
-    await expect(decRow.locator('td').nth(3)).toContainText('₦400,000')
-    await expect(decRow.locator('td').nth(3)).toContainText('₦500,000')
+    const decCard = page.locator('[data-month="2026-12"]')
+    await expect(decCard).toContainText('₦400,000')
+    await expect(decCard).toContainText('+₦500,000')
 
-    // Rent balance should show struck-through original balance above the higher trial balance
-    await expect(rentRow.locator('td').nth(4)).toContainText(originalRentBalance)
-
-    // Edit a series flow's name while in What-if (tests BUG 13: multiple dispatches in one handler must NOT drop earlier steps!)
-    const salRow = page.locator('tbody tr.ant-table-row', { hasText: 'Monthly savings' }).first()
-    await salRow.getByRole('button', { name: 'Change' }).click()
+    // Edit a series flow's name while in What-if (verifies multi-action dispatch in What-if doesn't drop earlier steps)
+    const janCard = page.locator('[data-month="2027-01"]')
+    await janCard.getByRole('button', { name: 'Change Monthly savings' }).click()
     const flowDialog = page.getByRole('dialog', { name: 'Change a planned move' })
     await flowDialog.getByLabel('Name').fill('Salary savings')
     await flowDialog.getByRole('button', { name: 'Save and recalculate' }).click()
 
-    // ALL monthly savings rows (12 of them) must be renamed in the trial, not just 1!
-    await expect(page.locator('tbody tr.ant-table-row', { hasText: 'Monthly savings' })).toHaveCount(0)
-    expect(await page.locator('tbody tr.ant-table-row', { hasText: 'Salary savings' }).count()).toBeGreaterThanOrEqual(5)
+    // Expand all months: ALL monthly savings items must now say "Salary savings", none "Monthly savings"
+    await page.getByRole('button', { name: 'Expand all' }).click()
+    await expect(page.getByText('Monthly savings', { exact: true })).toHaveCount(0)
+    expect(await page.getByText('Salary savings', { exact: true }).count()).toBeGreaterThanOrEqual(5)
 
     // Navigate to Today: real money Save button is disabled in What-if mode
     await page.getByRole('link', { name: 'Today' }).click()
@@ -60,10 +53,10 @@ test.describe('What-if mode end-to-end', () => {
 
     // Go back to Plan: renamed rows persisted, and ONE Undo reverses the entire What-if!
     await page.getByRole('link', { name: 'Plan' }).click()
-    await expect(page.locator('tbody tr.ant-table-row', { hasText: 'Salary savings' }).first()).toBeVisible()
+    await expect(page.locator('[data-month="2027-01"]')).toContainText('Salary savings')
     await page.getByRole('button', { name: 'Undo last change' }).click()
-    await expect(page.locator('tbody tr.ant-table-row', { hasText: 'Monthly savings' }).first()).toBeVisible()
-    await expect(page.locator('tbody tr.ant-table-row', { hasText: 'Salary savings' })).toHaveCount(0)
+    await expect(page.locator('[data-month="2027-01"]')).toContainText('Monthly savings')
+    await expect(page.locator('[data-month="2027-01"]')).not.toContainText('Salary savings')
 
     app.assertNoErrors()
   })

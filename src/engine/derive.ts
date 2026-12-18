@@ -1,5 +1,6 @@
 import { daysBetween, monthEnds, WorkCalendar } from './calendar'
 import { naira, shortDate } from './format'
+import { monthlyStatements, type MonthStatement } from './monthly'
 import { valuePots, type PotView } from './pots'
 import { rateOn, dailyInterest } from './rates'
 import { effective, parkedFrom, simulate, type BillPlan, type LedgerRow, type SimResult } from './simulate'
@@ -62,6 +63,7 @@ export interface Derived {
   plan: Product
   sims: Record<Product, SimResult>
   sim: SimResult
+  months: MonthStatement[]
   pots: PotView[]
   total: { value: Kobo; perDay: Kobo; interest: Kobo }
   nextMove?: LedgerRow
@@ -129,6 +131,7 @@ export function derive(state: State, now: Date): Derived {
     plan,
     sims,
     sim,
+    months: monthlyStatements(state, sim),
     pots,
     total,
     nextMove,
