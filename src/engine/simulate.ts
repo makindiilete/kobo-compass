@@ -410,6 +410,8 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
           parks.splice(parks.indexOf(p), 1)
         }
       }
+      // A SafeLock payout waiting in Flexi is swept into the same send, so the send is no longer just these savings.
+      const swept = cash
       amount += cash
       cash = 0
       const div = diversions.filter((d) => d.investDate === investDate).reduce((n, d) => n + d.amount, 0)
@@ -424,9 +426,10 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         }
         amount -= divert
       }
-      const label = leftover > 0 ? ins.map((f) => f.reason).join(' + ') : 'Interest left over in Fund 724'
+      const named = leftover > 0 ? ins.map((f) => f.reason).join(' + ') : 'Interest left over in Fund 724'
+      const label = swept > 0.5 ? (leftover > 0 ? `${named} + SafeLock payout` : 'SafeLock payout') : named
       const allDone = ins.length > 0 && ins.every((f) => f.status === 'done') && outs.every((f) => f.status === 'done')
-      place(investDate, amount, label, ins[0]?.id, g.date, allDone, ins.map((f) => f.id))
+      place(investDate, amount, label, ins[0]?.id, g.date, allDone, swept > 0.5 ? [] : ins.map((f) => f.id))
     })
 
     // Money the product must give for bills.
