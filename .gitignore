@@ -23,6 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 
+# Playwright outputs
+playwright-report/
+test-results/
+
 # Personal data: never commit
 seed.local.json
 *.local.json

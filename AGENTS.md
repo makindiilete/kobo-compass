@@ -27,6 +27,7 @@ The single most important feature: **change your mind about any transaction and 
 npm install
 npm run dev        # http://localhost:5173/kobo-compass/
 npm test           # Vitest, engine tests (must pass)
+npm run test:e2e   # Playwright end-to-end tests (desktop + phone)
 npm run typecheck  # tsc, strict
 npm run lint       # oxlint
 npm run build      # production build into dist/
