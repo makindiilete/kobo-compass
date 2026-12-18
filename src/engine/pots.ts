@@ -41,6 +41,8 @@ export interface PotView {
   pot: Pot
   /** Money put in less money taken out (kobo). */
   principal: Kobo
+  /** Current holdings total (for MMF, includes reinvested quarter-end dividends). */
+  units: Kobo
   /** Interest so far, including today's part-day (kobo). */
   interest: Kobo
   value: Kobo
@@ -84,7 +86,7 @@ export function valuePot(state: State, pot: Pot, today: IsoDate, fraction = 0): 
   const valueDateOf = (t: PotTxn) => (product === 'piggyvest' ? t.date : cal.valueDate(t.date, t.time, s.cutoff))
 
   if (txns.length === 0) {
-    return { pot, principal: 0, interest: 0, value: 0, perDay: 0, rate: rateOn(state.rates, product, today), holdings: [], statements: [], txns }
+    return { pot, principal: 0, units: 0, interest: 0, value: 0, perDay: 0, rate: rateOn(state.rates, product, today), holdings: [], statements: [], txns }
   }
 
   const take = (amount: number) => {
@@ -146,7 +148,7 @@ export function valuePot(state: State, pot: Pot, today: IsoDate, fraction = 0): 
         txnId: t.id,
         postedTo: d,
         actual: t.amount,
-        expected: Math.round(sinceStatement),
+        expected: Math.round(accrued),
         impliedRate: impliedRate(avgUnits, t.amount - (accrued - sinceStatement), days),
         days,
       })
@@ -159,6 +161,9 @@ export function valuePot(state: State, pot: Pot, today: IsoDate, fraction = 0): 
     if (product === 'mmf' && isQuarterEnd(d) && n !== last && accrued > 0) {
       live.push({ amount: accrued, date: d, valueDate: addDays(d, 1), txnId: `dividend-${d}`, until: addDays(d, 1) })
       accrued = 0
+      sinceStatement = 0
+      unitsDays = 0
+      lastPosted = d
     }
   }
 
@@ -187,6 +192,7 @@ export function valuePot(state: State, pot: Pot, today: IsoDate, fraction = 0): 
   return {
     pot,
     principal: pot.closed ? 0 : Math.round(principal),
+    units: pot.closed ? 0 : Math.round(holdingTotal),
     interest: pot.closed ? 0 : Math.round(accrued),
     value,
     perDay: pot.closed ? 0 : Math.round(earningToday),

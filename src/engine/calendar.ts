@@ -101,13 +101,13 @@ export function monthEnd(year: number, month1: number): IsoDate {
 
 /** Every month-end from the month of `from` to the month of `to`, inclusive. */
 export function monthEnds(from: IsoDate, to: IsoDate): IsoDate[] {
+  if (from > to) return []
   const out: IsoDate[] = []
   let y = Number(from.slice(0, 4))
   let m = Number(from.slice(5, 7))
   const endKey = to.slice(0, 7)
-  for (;;) {
+  while (`${y}-${String(m).padStart(2, '0')}` <= endKey) {
     out.push(monthEnd(y, m))
-    if (`${y}-${String(m).padStart(2, '0')}` === endKey) break
     m += 1
     if (m === 13) {
       m = 1

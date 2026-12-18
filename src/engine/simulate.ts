@@ -154,9 +154,11 @@ function lockedFlows(state: State): Flow[] {
 export function simulationStart(state: State): IsoDate {
   let start = state.settings.start
   for (const f of state.flows) {
+    if (f.status === 'cancelled') continue
     const d = effective(f).date
     if (d < start) start = d
-    if (f.arrivesOn && f.arrivesOn < start) start = f.arrivesOn
+    const parked = parkedFrom(f)
+    if (parked && parked < start) start = parked
   }
   return start
 }
@@ -167,7 +169,11 @@ export function simulate(state: State, product: Product, today: IsoDate): SimRes
   // The MMF's 30-day rule can block part of a big bill. Move that much of the
   // most recent money into Fund 724 instead, and run again until it fits.
   for (let i = 0; i < 6 && product === 'mmf' && result.deficits.length > 0; i += 1) {
-    diversions = [...diversions, ...result.deficits]
+    for (const d of result.deficits) {
+      const existing = diversions.find((x) => x.investDate === d.investDate && x.billId === d.billId)
+      if (existing) existing.amount += d.amount
+      else diversions.push({ ...d })
+    }
     result = run(state, product, today, diversions)
   }
   return result.sim
@@ -189,14 +195,16 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
   const ledger: Omit<LedgerRow, 'balance'>[] = []
   const bills: BillPlan[] = []
   const deficits: Diversion[] = []
+  const billShortfalls = new Map<string, { missing: number; window: IsoDate }>()
   let seq = 0
   const statusOf = (d: IsoDate, f?: Flow): 'done' | 'planned' => (f ? (f.status === 'done' ? 'done' : 'planned') : d < today ? 'done' : 'planned')
   const push = (row: Omit<LedgerRow, 'balance' | 'id' | 'status'> & { status?: 'done' | 'planned' }) => {
     seq += 1
     ledger.push({ ...row, id: `${row.date}-${seq}`, status: row.status ?? statusOf(row.date) })
   }
+  const cutoffText = s.cutoff === '14:00' ? '2:00pm' : s.cutoff
   const movedInfo = (planned: IsoDate, actual: IsoDate) =>
-    planned !== actual ? { from: planned, why: cal.whyClosed(planned) ?? 'non-working day' } : undefined
+    planned !== actual ? { from: planned, why: cal.whyClosed(planned) ?? `after ${cutoffText}` } : undefined
 
   // ---- positions ----
   const tranches: Tranche[] = [] // mmf units
@@ -328,7 +336,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       incomingLeft -= fromIncoming
       const fromProduct = amt - fromParked - fromIncoming
       shortfall += fromProduct
-      const haveBy = product === 'piggyvest' ? b.date : cal.onOrBefore(effective(b).date)
+      const haveBy = product === 'piggyvest' ? effective(b).date : cal.onOrBefore(effective(b).date)
       const viaFund724 = diversions.filter((d) => d.billId === b.id).reduce((n, d) => n + d.amount, 0)
       bills.push({
         flowId: b.id,
@@ -356,7 +364,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
           amount: isIn(f) ? eff.amount : -eff.amount,
           place: 'outside',
           flowId: f.id,
-          note: isIn(f) ? undefined : noteForBill(bills.find((x) => x.flowId === f.id)!),
+          note: isIn(f) ? undefined : noteForBill(bills.find((x) => x.flowId === f.id)!, product),
           action: false,
           status: f.status === 'done' ? 'done' : 'planned',
         })
@@ -414,17 +422,16 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       const swept = cash
       amount += cash
       cash = 0
-      const div = diversions.filter((d) => d.investDate === investDate).reduce((n, d) => n + d.amount, 0)
-      const divert = Math.min(div, amount)
-      if (divert > 0) {
-        for (const d of diversions.filter((x) => x.investDate === investDate)) {
-          const bill = state.flows.find((f) => f.id === d.billId)!
-          const due = effective(bill).date
-          const park: Park = { id: `div-${d.billId}`, principal: d.amount, accrued: 0, from: investDate, until: due, label: bill.reason }
-          parks.push(park)
-          push({ date: investDate, kind: 'divert', label: `Put ${bill.reason} money in Fund 724`, amount: Math.round(d.amount), place: 'fund724', covers: [d.billId], note: `The MMF can't release it in time (30-day rule)`, action: true })
-        }
-        amount -= divert
+      const myDiversions = diversions.filter((x) => x.investDate === investDate)
+      for (const d of myDiversions) {
+        const actual = Math.min(d.amount, amount)
+        if (actual <= 0) continue
+        amount -= actual
+        const bill = state.flows.find((f) => f.id === d.billId)!
+        const due = effective(bill).date
+        const park: Park = { id: `div-${d.billId}`, principal: actual, accrued: 0, from: investDate, until: due, label: bill.reason }
+        parks.push(park)
+        push({ date: investDate, kind: 'divert', label: `Put ${bill.reason} money in Fund 724`, amount: Math.round(actual), place: 'fund724', covers: [d.billId], note: `The MMF can't release it in time (30-day rule)`, action: true })
       }
       const named = leftover > 0 ? ins.map((f) => f.reason).join(' + ') : 'Interest left over in Fund 724'
       const label = swept > 0.5 ? (leftover > 0 ? `${named} + SafeLock payout` : 'SafeLock payout') : named
@@ -443,20 +450,11 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
             const got = takeFromMmf(req, need)
             transit += got
             if (got + 0.5 < need) {
-              const missing = need - got
-              const round = s.overflowRoundTo
-              const rounded = Math.ceil(missing / round) * round
-              // Divert from the latest money invested within the hold window before the request.
-              const window = addDays(req, -s.mmfMinHoldDays)
-              const recent = ledger.filter((r) => r.kind === 'invest' && r.date > window && r.date <= req).sort((a, b) => (a.date < b.date ? 1 : -1))
-              const target = recent[0]?.date
-              if (target && !diversions.some((d) => d.billId === bp.flowId && d.investDate === target)) {
-                deficits.push({ investDate: target, amount: rounded, billId: bp.flowId })
-              } else {
-                bp.ok = false
-              }
+              billShortfalls.set(bp.flowId, { missing: need - got, window: addDays(req, -s.mmfMinHoldDays) })
             }
-            push({ date: req, kind: 'request', label: `Request ${bp.reason} money from the MMF`, amount: -Math.round(got), place: 'transit', covers: [bp.flowId], note: `Before 2:00pm · stops earning today · lands by ${shortDate(bp.haveBy)}`, action: true })
+            if (got > 0.5) {
+              push({ date: req, kind: 'request', label: `Request ${bp.reason} money from the MMF`, amount: -Math.round(got), place: 'transit', covers: [bp.flowId], note: `Before ${cutoffText} · stops earning today · lands by ${shortDate(bp.haveBy)}`, action: true })
+            }
           })
         } else if (product === 'fund724' && need > 0) {
           at(bp.haveBy, 3, () => {
@@ -470,14 +468,37 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         }
         // Pay the bill on its due date from transit and Fund 724 overflow.
         at(bp.due, 4, () => {
+          const short = billShortfalls.get(bp.flowId)
+          if (short) {
+            let missing = short.missing
+            const round = s.overflowRoundTo
+            // Divert only from planned, future deposits arriving on or before haveBy (incl. between req and haveBy) — never rewrite a done or past deposit.
+            const candidates = ledger
+              .filter((r) => r.kind === 'invest' && r.status === 'planned' && r.date >= today && r.date > short.window && r.date <= bp.haveBy && r.amount > 0)
+              .sort((a, b) => (a.date < b.date ? 1 : -1))
+            let added = false
+            for (const c of candidates) {
+              if (missing <= 0.5) break
+              const want = Math.ceil(missing / round) * round
+              const take = Math.min(want, c.amount)
+              if (take <= 0) continue
+              deficits.push({ investDate: c.date, amount: take, billId: bp.flowId })
+              missing -= take
+              added = true
+            }
+            if (!added) bp.ok = false
+          }
           transit = Math.max(0, transit - bp.fromProduct)
           if (bp.viaFund724 > 0) {
-            const park = parks.find((p) => p.id === `div-${bp.flowId}`)
-            if (park) {
-              const extra = park.principal + park.accrued - bp.viaFund724
-              parks.splice(parks.indexOf(park), 1)
-              cash += Math.max(0, extra)
+            let parkTotal = 0
+            for (let i = parks.length - 1; i >= 0; i -= 1) {
+              if (parks[i].id === `div-${bp.flowId}`) {
+                parkTotal += parks[i].principal + parks[i].accrued
+                parks.splice(i, 1)
+              }
             }
+            if (parkTotal + 0.5 < bp.viaFund724) bp.ok = false
+            cash += Math.max(0, parkTotal - bp.viaFund724)
           }
         })
       }
@@ -589,8 +610,12 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
   const lastSnap = days[days.length - 1]
   const snapOn = (date: IsoDate): DaySnap => byDate.get(date) ?? (date < firstDay.date ? { ...firstDay, interest: 0 } : lastSnap)
 
+  const billsById = new Map(bills.map((b) => [b.flowId, b]))
   const rows: LedgerRow[] = ledger
-    .map((r) => ({ ...r, balance: snapOn(r.date).balance }))
+    .map((r) => {
+      const b = r.kind === 'bill' && r.flowId ? billsById.get(r.flowId) : undefined
+      return { ...r, note: b ? noteForBill(b, product) : r.note, balance: snapOn(r.date).balance }
+    })
     .sort((a, b) => (a.date === b.date ? 0 : a.date < b.date ? -1 : 1))
 
   return {
@@ -606,12 +631,17 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
   }
 }
 
-function noteForBill(b: BillPlan): string {
+function noteForBill(b: BillPlan, product: Product): string {
   if (!b) return ''
+  if (!b.ok) return "The fund can't release enough in time"
   const parts: string[] = []
   if (b.fromParked > 0) parts.push('paid from your savings waiting in Fund 724')
   if (b.fromIncoming > 0) parts.push('paid from the money coming in that day')
   if (b.viaFund724 > 0) parts.push('part waits in Fund 724')
-  if (b.fromProduct > 0 && b.requestOn) parts.push(`request from the MMF by ${shortDate(b.requestOn)}`)
+  if (b.fromProduct > 0) {
+    if (product === 'mmf' && b.requestOn) parts.push(`request from the MMF by ${shortDate(b.requestOn)}`)
+    else if (product === 'fund724') parts.push('paid from Fund 724')
+    else if (product === 'piggyvest') parts.push('paid from maturing SafeLock')
+  }
   return parts.join(' · ')
 }

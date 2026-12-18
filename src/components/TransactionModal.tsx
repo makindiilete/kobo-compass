@@ -52,6 +52,7 @@ export function TransactionModal({ open, onClose, editing, settleFlow, preset }:
 
   const kind = Form.useWatch('kind', form) ?? 'in'
   const potId = Form.useWatch('potId', form)
+  const toPotId = Form.useWatch('toPotId', form)
   const amount = Form.useWatch('amount', form)
   const date = Form.useWatch('date', form)
   const time = Form.useWatch('time', form)
@@ -89,14 +90,14 @@ export function TransactionModal({ open, onClose, editing, settleFlow, preset }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // Planned flows this could settle: same direction, still planned, soonest first.
+  // Planned flows this could settle: same direction, still planned (plus the flow already settled when editing), soonest first.
   const candidates = useMemo(() => {
     if (kind === 'move' || kind === 'statement') return []
     return state.flows
-      .filter((f) => f.status === 'planned' && (kind === 'in' ? isIn(f) : !isIn(f)))
+      .filter((f) => (f.status === 'planned' || f.id === editing?.settles) && (kind === 'in' ? isIn(f) : !isIn(f)))
       .sort((a, b) => (a.date < b.date ? -1 : 1))
       .slice(0, 40)
-  }, [state.flows, kind])
+  }, [state.flows, kind, editing?.settles])
 
   const settleOptions = [
     ...candidates.map((f) => ({
@@ -275,7 +276,7 @@ export function TransactionModal({ open, onClose, editing, settleFlow, preset }:
           </Form.Item>
         )}
 
-        {(kind === 'in' || kind === 'move') && state.pots.find((p) => p.id === (kind === 'move' ? form.getFieldValue('toPotId') : potId))?.product === 'piggyvest' && (
+        {(kind === 'in' || kind === 'move') && state.pots.find((p) => p.id === (kind === 'move' ? toPotId : potId))?.product === 'piggyvest' && (
           <Form.Item
             name="lockUntil"
             label="SafeLock matures on"

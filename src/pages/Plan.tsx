@@ -39,7 +39,7 @@ export function PlanPage() {
   const rows: Row[] = useMemo(() => {
     const cancelled: Row[] = state.flows
       .filter((f) => f.status === 'cancelled')
-      .map((f) => ({ id: `x-${f.id}`, rowIds: [], primaryId: '', date: f.date, endDate: f.date, kinds: [f.kind], label: f.reason, amount: f.kind === 'income' || f.kind === 'return' ? f.amount : -f.amount, place: 'outside', flowId: f.id, action: false, balance: 0, status: 'planned', steps: [], cancelled: true }))
+      .map((f) => ({ id: `x-${f.id}`, rowIds: [], primaryId: '', anchorId: '', date: f.arrivesOn ?? f.date, endDate: f.date, kinds: [f.kind], label: f.reason, amount: f.kind === 'income' || f.kind === 'return' ? f.amount : -f.amount, place: 'outside', flowId: f.id, action: false, balance: 0, status: 'planned', steps: [], cancelled: true }))
     const all: Row[] = [...groupLedger(d.sim.ledger), ...cancelled].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     const keep = filter === 'in' ? IN : filter === 'out' ? OUT : filter === 'interest' ? INTEREST : undefined
     return keep ? all.filter((r) => r.kinds.some((k) => keep.includes(k))) : all
@@ -66,7 +66,7 @@ export function PlanPage() {
 
       <Section
         title={`${PRODUCT_NAMES[d.plan]} plan`}
-        info="Each row is one saving, bill or move, with its steps underneath. Balance is the total of everything you hold after the row's last step. Grey rows are done; rows you can change have a pencil. “To do” means there is something left for you to do."
+        info="Each row is one saving, bill or move, with its steps underneath. Balance is the total of everything you hold at the end of that day. Grey rows are done; rows you can change have a pencil. “To do” means there is something left for you to do."
         extra={
           <Segmented<Filter>
             value={filter}
@@ -81,7 +81,7 @@ export function PlanPage() {
         }
       >
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {longDate(state.settings.start)} → {longDate(state.settings.end)} · {rows.length} events · balance is the total after each event's last step
+          {longDate(state.settings.start)} → {longDate(state.settings.end)} · {rows.length} events · balance is the total at the end of that day
         </Typography.Text>
         {phone ? (
           <StackedList<Row> items={rows} rowKey={(r) => r.id} pageSize={25} render={(r) => <LedgerItem row={r} flows={flows} was={was} onEdit={(flow) => setFlowModal({ open: true, flow })} />} />
@@ -248,7 +248,7 @@ function WasBalance({ row, was, children }: { row: Row; was: WasLookup; children
 
 function wasBalance(row: Row, was: WasLookup): number | undefined {
   if (!was.trying) return undefined
-  return was.rowById(row.rowIds[row.rowIds.length - 1])?.balance ?? was.real?.sim.balanceOn(row.endDate)
+  return was.rowById(row.anchorId)?.balance ?? was.real?.sim.balanceOn(row.date)
 }
 
 function StatusTag({ row: r }: { row: Row }) {

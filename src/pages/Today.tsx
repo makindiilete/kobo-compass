@@ -116,7 +116,7 @@ export function TodayPage() {
                     {p.pot.closed
                       ? 'Closed'
                       : p.pot.product === 'mmf'
-                        ? `${naira(p.principal)} units + ${naira(p.interest)} interest`
+                        ? `${naira(p.units)} units + ${naira(p.interest)} interest`
                         : p.pot.product === 'piggyvest' && p.holdings[0]?.until
                           ? `Locked till ${shortDate(p.holdings[0].until)}`
                           : `${naira(p.principal)} + ${naira(p.interest)} interest`}

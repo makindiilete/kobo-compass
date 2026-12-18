@@ -71,25 +71,26 @@ describe('groupLedger: one row per event', () => {
     expect(events('mmf').find((e) => e.flowId === 's-back' && e.kinds.includes('return'))).toBeDefined()
   })
 
-  it('MMF: a saving sent on its own folds its "Send to the MMF" step in', () => {
+  it('MMF: a saving sent on its own folds its "Send to the MMF" step in on its invest date', () => {
     const e = events('mmf').find((x) => x.flowId === 's-sal-1')!
     expect(e.kinds).toEqual(expect.arrayContaining(['income', 'invest']))
-    expect(e.date).toBe('2027-01-31')
+    expect(e.date).toBe('2027-02-01')
     expect(e.endDate).toBe('2027-02-01')
+    expect(e.moved).toEqual({ from: '2027-01-31', why: 'Sunday' })
     expect(e.action).toBe(true)
     expect(e.amount).toBe(400_000_00)
-    // "Money arrives" is the row's own date, so only the send is listed under it.
     expect(e.steps.map((st) => st.date)).toEqual(['2027-02-01'])
   })
 
-  it('MMF: a big bill and its request from the MMF become one event on the request day', () => {
+  it('MMF: a big bill and its request from the MMF become one event on the due date', () => {
     const e = events('mmf').find((x) => x.flowId === 's-rent')!
     expect(e.kinds).toEqual(expect.arrayContaining(['bill', 'request']))
-    expect(e.date).toBe('2027-06-28')
+    expect(e.date).toBe('2027-06-30')
     expect(e.endDate).toBe('2027-06-30')
     expect(e.amount).toBe(-3_000_000_00)
     expect(e.action).toBe(true)
     // The request is only the part the MMF has to give, so it names its own amount.
+    expect(e.steps[0].date).toBe('2027-06-28')
     expect(e.steps[0].text).toContain('₦2,600,000')
   })
 
@@ -109,15 +110,14 @@ describe('groupLedger: one row per event', () => {
     expect(fees.note).toContain('Fund 724')
   })
 
-  it('an event is done only when every step is done, and shows a balance from its last step', () => {
+  it('an event is done only when every step is done, and its balance matches its own date', () => {
     const sim = simulate(sampleState(), 'mmf', TODAY)
     const start = groupLedger(sim.ledger).find((e) => e.flowId === 's-start')!
     expect(start.status).toBe('done')
     expect(start.action).toBe(false)
     const dec = groupLedger(sim.ledger).find((e) => e.flowId === 's-dec')!
     expect(dec.status).toBe('planned')
-    const last = sim.ledger.find((r) => r.id === dec.rowIds[dec.rowIds.length - 1])!
-    expect(dec.balance).toBe(last.balance)
+    expect(dec.balance).toBe(sim.balanceOn(dec.date))
   })
 
   it('dividends and payouts have no flow, so they stay one row each', () => {

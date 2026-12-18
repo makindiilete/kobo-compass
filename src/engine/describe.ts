@@ -15,14 +15,19 @@ export function describeMove(row: LedgerRow, state: State, bills: BillPlan[]): {
       const paid = bills.filter((b) => b.fromParked > 0 && flow && b.due === flow.date)
       const used = paid.reduce((n, b) => n + b.fromParked, 0)
       const parts = paid.map((b) => `${b.reason} (${naira(b.fromParked)}) come out of it on ${shortDate(b.due)}, as Fund 724 pays out in minutes.`)
-      const rest = Math.abs(row.amount) - used
-      const joins = flow ? ` The ${used > 0 ? 'other ' : ''}${naira(rest)} plus interest joins ${PLACE[state.settings.plan]} on ${shortDate(state.settings.plan === 'piggyvest' ? flow.date : nextInvest(flow.date, state))}.` : ''
+      const rest = Math.max(0, Math.abs(row.amount) - used)
+      const joinDate = flow ? shortDate(state.settings.plan === 'piggyvest' ? flow.date : nextInvest(flow.date, state)) : ''
+      const joins = flow
+        ? rest > 0
+          ? ` The ${used > 0 ? 'other ' : ''}${naira(rest)} plus interest joins ${PLACE[state.settings.plan]} on ${joinDate}.`
+          : ` Any interest it earns joins ${PLACE[state.settings.plan]} on ${joinDate}.`
+        : ''
       return { title: `Put your ${flow?.reason ?? 'savings'}, ${amount}, in Fund 724`, detail: `${parts.join(' ')}${joins}`.trim() }
     }
     case 'invest':
       return { title: `Send ${amount} to ${PLACE[row.place] ?? row.place} before ${cutoff}`, detail: row.note ? `From: ${row.note}.${row.moved ? ` Moved from ${shortDate(row.moved.from)} (${row.moved.why}).` : ''}` : '' }
     case 'request': {
-      const bill = bills.find((b) => b.requestOn === row.date && row.label.includes(b.reason))
+      const bill = bills.find((b) => row.covers?.includes(b.flowId)) ?? bills.find((b) => b.requestOn === row.date && row.label.includes(b.reason))
       const due = bill ? ` (${naira(bill.amount)}, due ${shortDate(bill.due)})` : ''
       const via = bill && bill.viaFund724 > 0 ? ` ${naira(bill.viaFund724)} more is already waiting in Fund 724.` : ''
       return { title: `Request ${amount} from the MMF before ${cutoff}`, detail: `For ${bill?.reason ?? 'a bill'}${due}. It stops earning today and lands by ${bill ? shortDate(bill.haveBy) : 'the due date'}.${via}` }

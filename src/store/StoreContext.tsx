@@ -87,11 +87,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const shownDispatch = useCallback(
     (action: Action) => {
       if (!steps) return dispatch(action)
-      if (action.type === 'undo') setSteps(steps.slice(0, -1))
-      else if (isPlanAction(action)) setSteps([...steps, pageEdit(action, trialState)])
-      else void toast.warning('Leave what-if (Apply or Discard) to log real money.')
+      if (action.type === 'undo') {
+        setSteps((prev) => (prev ? prev.slice(0, -1) : prev))
+      } else if (isPlanAction(action)) {
+        setSteps((prev) => {
+          if (!prev) return prev
+          const cur = prev.flatMap((s) => s.actions).reduce<State>((s, a) => apply(s, a), state)
+          return [...prev, pageEdit(action, cur)]
+        })
+      } else {
+        void toast.warning('Leave what-if (Apply or Discard) to log real money.')
+      }
     },
-    [steps, dispatch, trialState, toast],
+    [steps, dispatch, state, toast],
   )
 
   const whatIf: WhatIf = {
