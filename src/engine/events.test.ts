@@ -9,6 +9,34 @@ const products: Product[] = ['mmf', 'fund724', 'piggyvest']
 
 const events = (product: Product) => groupLedger(simulate(sampleState(), product, TODAY).ledger)
 
+describe('a send that also carries a SafeLock payout', () => {
+  // Only December savings is left on 2 Jan, so the 4 Jan send holds it plus the 1 Jan SafeLock payout.
+  const state = sampleState()
+  state.flows = state.flows.filter((f) => f.id !== 's-back' && f.id !== 's-fees1')
+  const ledger = simulate(state, 'mmf', TODAY).ledger
+  const evs = groupLedger(ledger)
+
+  it('is its own row, not a step under the saving', () => {
+    const dec = evs.find((e) => e.flowId === 's-dec')!
+    expect(dec.kinds).not.toContain('invest')
+    expect(dec.steps.every((st) => !st.text.startsWith('Send to'))).toBe(true)
+    const send = evs.find((e) => e.kinds.includes('invest') && e.date === '2027-01-04')!
+    expect(send.amount).toBeGreaterThan(400_000_00 + 405_000_00)
+  })
+
+  it('says the payout is in it', () => {
+    const send = evs.find((e) => e.kinds.includes('invest') && e.date === '2027-01-04')!
+    expect(send.note).toBe('December savings + SafeLock payout')
+  })
+
+  it('the payout does not add to your savings: the balance moves by about a day of interest', () => {
+    const sim = simulate(state, 'mmf', TODAY)
+    const before = sim.balanceOn('2026-12-31')
+    const after = sim.balanceOn('2027-01-01')
+    expect(after - before).toBeLessThan(5_000_00)
+  })
+})
+
 describe('groupLedger: one row per event', () => {
   it.each(products)('%s: every ledger row lands in exactly one event', (product) => {
     const ledger = simulate(sampleState(), product, TODAY).ledger
