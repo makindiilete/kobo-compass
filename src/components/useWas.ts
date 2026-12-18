@@ -18,5 +18,8 @@ export function useWas() {
     row: (r: LedgerRow) => pairs?.get(r.id),
     /** True for a trial row your saved plan doesn't have. */
     isNew: (r: LedgerRow) => Boolean(pairs && !pairs.has(r.id)),
+    /** The same lookups by ledger row id, for a Plan event that points at its rows. */
+    rowById: (id: string) => pairs?.get(id),
+    isNewById: (id: string) => Boolean(pairs && !pairs.has(id)),
   }
 }

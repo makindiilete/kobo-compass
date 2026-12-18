@@ -41,6 +41,8 @@ export interface LedgerRow {
   amount: Kobo
   place: Place
   flowId?: string
+  /** The flows this step is about. A step that covers one flow belongs to that flow's event; a step that covers several is shared. */
+  covers?: string[]
   /** Set when the plan's date was a non-working day and the step moved. */
   moved?: { from: IsoDate; why: string }
   note?: string
@@ -219,7 +221,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
   const productLabel: Record<Product, string> = { mmf: 'the MMF', fund724: 'Fund 724', piggyvest: 'PiggyVest' }
 
   /** Put money into the plan's product on a working day. */
-  const place = (date: IsoDate, amount: number, label: string, flowId?: string, planned?: IsoDate, done = false) => {
+  const place = (date: IsoDate, amount: number, label: string, flowId?: string, planned?: IsoDate, done = false, covers?: string[]) => {
     if (amount <= 0) return
     if (product === 'mmf') {
       tranches.push({ amount, valueDate: date })
@@ -236,6 +238,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       amount: Math.round(amount),
       place: product,
       flowId,
+      covers,
       moved: planned ? movedInfo(planned, date) : undefined,
       note: label,
       action: true,
@@ -390,7 +393,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         }
         if (available > 0) {
           locks.push({ principal: available, start: g.date, until: next, rate: rateOn(rates, 'piggyvest', g.date), accrued: 0, label: 'SafeLock' })
-          push({ date: g.date, kind: 'lock', label: `Lock in a new SafeLock until ${shortDate(next)}`, amount: Math.round(available), place: 'piggyvest', action: true })
+          push({ date: g.date, kind: 'lock', label: `Lock in a new SafeLock until ${shortDate(next)}`, amount: Math.round(available), place: 'piggyvest', covers: g.flows.map((f) => f.id), action: true })
         }
       })
       return
@@ -417,13 +420,13 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
           const due = effective(bill).date
           const park: Park = { id: `div-${d.billId}`, principal: d.amount, accrued: 0, from: investDate, until: due, label: bill.reason }
           parks.push(park)
-          push({ date: investDate, kind: 'divert', label: `Put ${bill.reason} money in Fund 724`, amount: Math.round(d.amount), place: 'fund724', note: `The MMF can't release it in time (30-day rule)`, action: true })
+          push({ date: investDate, kind: 'divert', label: `Put ${bill.reason} money in Fund 724`, amount: Math.round(d.amount), place: 'fund724', covers: [d.billId], note: `The MMF can't release it in time (30-day rule)`, action: true })
         }
         amount -= divert
       }
       const label = leftover > 0 ? ins.map((f) => f.reason).join(' + ') : 'Interest left over in Fund 724'
       const allDone = ins.length > 0 && ins.every((f) => f.status === 'done') && outs.every((f) => f.status === 'done')
-      place(investDate, amount, label, ins[0]?.id, g.date, allDone)
+      place(investDate, amount, label, ins[0]?.id, g.date, allDone, ins.map((f) => f.id))
     })
 
     // Money the product must give for bills.
@@ -450,7 +453,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
                 bp.ok = false
               }
             }
-            push({ date: req, kind: 'request', label: `Request ${bp.reason} money from the MMF`, amount: -Math.round(got), place: 'transit', note: `Before 2:00pm · stops earning today · lands by ${shortDate(bp.haveBy)}`, action: true })
+            push({ date: req, kind: 'request', label: `Request ${bp.reason} money from the MMF`, amount: -Math.round(got), place: 'transit', covers: [bp.flowId], note: `Before 2:00pm · stops earning today · lands by ${shortDate(bp.haveBy)}`, action: true })
           })
         } else if (product === 'fund724' && need > 0) {
           at(bp.haveBy, 3, () => {
