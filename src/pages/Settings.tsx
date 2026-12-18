@@ -160,6 +160,25 @@ function BackupCard() {
         >
           <Button icon={<UploadOutlined />}>Restore from a file</Button>
         </Upload>
+        {import.meta.env.DEV && (
+          <Button
+            onClick={() => {
+              fetch(`${import.meta.env.BASE_URL}__local-seed`)
+                .then((res) => {
+                  if (!res.ok) throw new Error('No seed.local.json found in the repo root.')
+                  return res.json() as Promise<State>
+                })
+                .then((seed) => {
+                  if (seed.version !== 1 || !Array.isArray(seed.flows)) throw new Error('seed.local.json is not a valid backup.')
+                  dispatch({ type: 'replace', state: seed })
+                  message.success('Loaded seed.local.json into this browser.')
+                })
+                .catch((e: Error) => message.error(e.message))
+            }}
+          >
+            Load local seed
+          </Button>
+        )}
       </Flex>
     </Section>
   )

@@ -11,7 +11,8 @@
     "test": "vitest run src",
     "test:e2e": "playwright test",
     "typecheck": "tsc -b --noEmit",
-    "remind": "tsx scripts/remind.ts"
+    "remind": "tsx scripts/remind.ts",
+    "pull-local": "tsx scripts/pull-local.ts"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",

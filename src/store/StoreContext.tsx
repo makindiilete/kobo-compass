@@ -170,11 +170,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [dispatch, push],
   )
 
-  // On start, fetch the shared copy.
+  // On start, fetch the shared copy — or in local dev, auto-load gitignored seed.local.json if present.
   useEffect(() => {
     const s = loadSync()
-    if (s) void pull(s)
-  }, [pull])
+    if (s) {
+      void pull(s)
+      return
+    }
+    if (import.meta.env.DEV && !local) {
+      fetch(`${import.meta.env.BASE_URL}__local-seed`)
+        .then((res) => (res.ok ? (res.json() as Promise<State>) : undefined))
+        .then((seed) => {
+          if (seed && seed.version === 1 && Array.isArray(seed.flows)) {
+            dispatch({ type: 'load', state: seed })
+            setIsSample(false)
+          }
+        })
+        .catch(() => {})
+    }
+  }, [pull, local, dispatch])
 
   // Every edit is saved in this browser at once, and to the Gist shortly after.
   useEffect(() => {
