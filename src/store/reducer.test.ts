@@ -30,7 +30,11 @@ describe('reducer', () => {
 
   it('undo goes back one edit at a time', () => {
     const a = start()
-    const b = historyReducer(a, { type: 'cancelFlow', id: 's-car' })
+    const b = historyReducer(a, { type: 'cancelFlow', id: 's-car', reason: 'Postponed purchase' })
+    expect(b.state.flows.find((f) => f.id === 's-car')!.cancelReason).toBe('Postponed purchase')
+    expect(b.state.changes[0].summary).toContain('Postponed purchase')
+    const restored = historyReducer(b, { type: 'restoreFlow', id: 's-car' })
+    expect(restored.state.flows.find((f) => f.id === 's-car')!.cancelReason).toBeUndefined()
     const c = historyReducer(b, { type: 'undo' })
     expect(c.state).toBe(a.state)
     expect(c.past).toHaveLength(0)

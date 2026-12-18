@@ -1,6 +1,6 @@
 import { addDays, isQuarterEnd, toDay, fromDay, WorkCalendar } from './calendar'
 import { dailyInterest, rateOn } from './rates'
-import { shortDate } from './format'
+import { naira, shortDate } from './format'
 import type { Flow, IsoDate, Kobo, Product, State } from './types'
 
 /**
@@ -46,6 +46,8 @@ export interface LedgerRow {
   /** Set when the plan's date was a non-working day and the step moved. */
   moved?: { from: IsoDate; why: string }
   note?: string
+  /** Optional plain-English math breakdown of how `amount` was arrived at (e.g. leftover + interest + SafeLock payout). */
+  breakdown?: string
   /** Something you do (a reminder), not something that just happens. */
   action: boolean
   /** Total of everything you hold at the end of that day. */
@@ -69,10 +71,22 @@ export interface BillPlan {
   ok: boolean
 }
 
+export interface PotBreakdown {
+  mmf: Kobo
+  fund724: Kobo
+  piggyvest: Kobo
+  /** Cash in Flexi, transit, or arriving on a non-working day waiting to be invested. */
+  waiting: Kobo
+}
+
 export interface DaySnap {
   date: IsoDate
   balance: Kobo
   interest: Kobo
+  /** Cumulative interest earned up to and including this day, by product. */
+  interestByProduct: Record<Product, Kobo>
+  /** Where the balance sits at the end of this day. */
+  pots: PotBreakdown
 }
 
 export interface SimResult {
@@ -83,6 +97,7 @@ export interface SimResult {
   /** Interest earned up to and including a date (kobo). */
   interestBy(date: IsoDate): Kobo
   balanceOn(date: IsoDate): Kobo
+  snapOn(date: IsoDate): DaySnap
 }
 
 /** The date and amount a flow counts with: what really happened, else the plan. */
@@ -214,8 +229,13 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
   const parks: Park[] = [] // money waiting in Fund 724 on the MMF/PiggyVest plans
   const locks: Lock[] = [] // PiggyVest SafeLocks
   let cash = 0 // matured or released money waiting to be placed
+  let maturityCash = 0 // part of cash from SafeLock maturities
+  let maturityDate: IsoDate | undefined
+  let divertCash = 0 // part of cash from leftover Fund 724 diversion interest
+  let pendingInvest = 0 // unparked income arrived on g.date, waiting for a later working-day investDate (earns 0%)
   let transit = 0 // requested from the MMF, not yet paid out
   let interestTotal = 0
+  const interestByProd: Record<Product, number> = { mmf: 0, fund724: 0, piggyvest: 0 }
 
   // ---- scheduled steps, by day ----
   type Step = { order: number; run: () => void }
@@ -229,7 +249,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
   const productLabel: Record<Product, string> = { mmf: 'the MMF', fund724: 'Fund 724', piggyvest: 'PiggyVest' }
 
   /** Put money into the plan's product on a working day. */
-  const place = (date: IsoDate, amount: number, label: string, flowId?: string, planned?: IsoDate, done = false, covers?: string[]) => {
+  const place = (date: IsoDate, amount: number, label: string, flowId?: string, planned?: IsoDate, done = false, covers?: string[], breakdown?: string) => {
     if (amount <= 0) return
     if (product === 'mmf') {
       tranches.push({ amount, valueDate: date })
@@ -249,6 +269,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       covers,
       moved: planned ? movedInfo(planned, date) : undefined,
       note: label,
+      breakdown,
       action: true,
       status: done ? 'done' : 'planned',
     })
@@ -376,11 +397,16 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         p.principal -= take
         fromPark -= take
       }
+      if (waitingInvest > 0) pendingInvest += waitingInvest
     })
 
     const leftover = Math.max(0, inTotal - outTotal)
     // The part of the bills paid straight from parked money (MMF and PiggyVest plans).
     const paidFromPark = product === 'fund724' ? 0 : Math.min(outTotal, parkedTotal)
+    // Unparked incoming money left after same-day bills; held in pendingInvest when investDate is a later working day.
+    const unparkedIn = inTotal - parkedTotal
+    const paidFromIncoming = Math.min(unparkedIn, outTotal - paidFromPark)
+    const waitingInvest = product !== 'piggyvest' && investDate > g.date ? Math.max(0, unparkedIn - paidFromIncoming) : 0
 
     if (product === 'piggyvest') {
       // Everything matured by now is paid to Flexi; relock it with the net flows.
@@ -410,18 +436,28 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
     // MMF and Fund 724: invest what is left on the invest date (a working day).
     // On the Fund 724 plan, parked income is already in the fund.
     at(investDate, 6, () => {
+      if (waitingInvest > 0) pendingInvest = Math.max(0, pendingInvest - waitingInvest)
       // (Bills bigger than the money coming in are taken from the fund on their date.)
-      let amount = product === 'fund724' ? Math.max(0, inTotal - parkedTotal - (outTotal - shortfall)) : leftover
+      const baseAmount = product === 'fund724' ? Math.max(0, inTotal - parkedTotal - (outTotal - shortfall)) : leftover
+      let amount = baseAmount
+      let parkAccrued = 0
       for (const p of [...parks]) {
         if (parked.has(p.id) && p.until === investDate) {
+          parkAccrued += p.accrued
           amount += p.accrued // what the parked money earned joins too
           parks.splice(parks.indexOf(p), 1)
         }
       }
-      // A SafeLock payout waiting in Flexi is swept into the same send, so the send is no longer just these savings.
+      // A SafeLock payout waiting in Flexi (and any leftover Fund 724 diversion interest) is swept into the same send.
       const swept = cash
+      const sweptMaturity = maturityCash
+      const sweptDivertInt = divertCash
+      const sweptFromDate = maturityDate
       amount += cash
       cash = 0
+      maturityCash = 0
+      divertCash = 0
+      maturityDate = undefined
       const myDiversions = diversions.filter((x) => x.investDate === investDate)
       for (const d of myDiversions) {
         const actual = Math.min(d.amount, amount)
@@ -434,9 +470,23 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         push({ date: investDate, kind: 'divert', label: `Put ${bill.reason} money in Fund 724`, amount: Math.round(actual), place: 'fund724', covers: [d.billId], note: `The MMF can't release it in time (30-day rule)`, action: true })
       }
       const named = leftover > 0 ? ins.map((f) => f.reason).join(' + ') : 'Interest left over in Fund 724'
-      const label = swept > 0.5 ? (leftover > 0 ? `${named} + SafeLock payout` : 'SafeLock payout') : named
+      const label = sweptMaturity > 0.5 ? (leftover > 0 ? `${named} + SafeLock payout` : 'SafeLock payout') : named
+      const parts: string[] = []
+      if (baseAmount > 0.5) {
+        const usedForBills = inTotal - (product === 'fund724' ? parkedTotal : 0) - baseAmount
+        if (usedForBills > 0.5 && outs.length > 0) {
+          parts.push(`${naira(baseAmount)} leftover ${named} (${naira(inTotal - (product === 'fund724' ? parkedTotal : 0))} − ${naira(usedForBills)} ${outs.map((o) => o.reason).join(' + ')})`)
+        } else {
+          parts.push(`${naira(baseAmount)} ${named}`)
+        }
+      }
+      const totalF724Int = parkAccrued + sweptDivertInt
+      if (totalF724Int > 0.5) parts.push(`${naira(totalF724Int)} Fund 724 interest`)
+      if (sweptMaturity > 0.5) parts.push(`${naira(sweptMaturity)} SafeLock payout`)
+      const breakdown = parts.length > 1 || (baseAmount > 0.5 && outs.length > 0) ? parts.join(' + ') : undefined
       const allDone = ins.length > 0 && ins.every((f) => f.status === 'done') && outs.every((f) => f.status === 'done')
-      place(investDate, amount, label, ins[0]?.id, g.date, allDone, swept > 0.5 ? [] : ins.map((f) => f.id))
+      const plannedDate = ins.length === 0 && sweptFromDate ? sweptFromDate : g.date
+      place(investDate, amount, label, ins[0]?.id, plannedDate, allDone, swept > 0.5 ? [] : ins.map((f) => f.id), breakdown)
     })
 
     // Money the product must give for bills.
@@ -498,7 +548,9 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
               }
             }
             if (parkTotal + 0.5 < bp.viaFund724) bp.ok = false
-            cash += Math.max(0, parkTotal - bp.viaFund724)
+            const extra = Math.max(0, parkTotal - bp.viaFund724)
+            cash += extra
+            divertCash += extra
           }
         })
       }
@@ -524,6 +576,8 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
         const payout = l.principal + interest
         locks.splice(locks.indexOf(l), 1)
         cash += payout
+        maturityCash += payout
+        maturityDate = d
         if (l.label !== 'SafeLock') {
           push({ date: d, kind: 'maturity', label: 'PiggyVest SafeLock pays out to Flexi', amount: Math.round(payout), place: 'outside', note: `${l.label} + interest after ${s.piggyvestTaxPercent}% tax`, action: false })
           if (product !== 'piggyvest') {
@@ -536,6 +590,9 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
                 at(placeOn, 6, () => {
                   const amt = cash
                   cash = 0
+                  maturityCash = 0
+                  divertCash = 0
+                  maturityDate = undefined
                   if (product === 'mmf') place(placeOn, amt, 'SafeLock payout', undefined, d)
                   else {
                     f724Principal += amt
@@ -563,17 +620,20 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       const earning = tranches.reduce((sum, t) => (t.valueDate <= d ? sum + t.amount : sum), 0)
       const i = dailyInterest(earning, rateOn(rates, 'mmf', d))
       mmfAccrued += i
+      interestByProd.mmf += i
       today$ += i
     }
     if (product === 'fund724') {
       const i = dailyInterest(f724Principal, rateOn(rates, 'fund724', d))
       f724Accrued += i
+      interestByProd.fund724 += i
       today$ += i
     }
     for (const p of parks) {
       if (p.from <= d && p.principal > 0) {
         const i = dailyInterest(p.principal, rateOn(rates, 'fund724', d))
         p.accrued += i
+        interestByProd.fund724 += i
         today$ += i
       }
     }
@@ -581,6 +641,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       if (l.start <= d && d < l.until) {
         const i = dailyInterest(l.principal, l.rate) * (1 - s.piggyvestTaxPercent / 100)
         l.accrued += i
+        interestByProd.piggyvest += i
         today$ += i
       }
     }
@@ -593,22 +654,40 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       mmfAccrued = 0
     }
 
-    const balance =
-      tranches.reduce((sum, t) => sum + t.amount, 0) +
-      mmfAccrued +
-      f724Principal +
-      f724Accrued +
-      parks.reduce((sum, p) => sum + p.principal + p.accrued, 0) +
-      locks.reduce((sum, l) => sum + l.principal + l.accrued, 0) +
-      cash +
-      transit
-    days.push({ date: d, balance: Math.round(balance), interest: Math.round(interestTotal) })
+    const mmfBal = tranches.reduce((sum, t) => sum + t.amount, 0) + mmfAccrued
+    const f724Bal = f724Principal + f724Accrued + parks.reduce((sum, p) => sum + p.principal + p.accrued, 0)
+    const pvBal = locks.reduce((sum, l) => sum + l.principal + l.accrued, 0)
+    const waitingBal = cash + transit + pendingInvest
+    const balance = mmfBal + f724Bal + pvBal + waitingBal
+    days.push({
+      date: d,
+      balance: Math.round(balance),
+      interest: Math.round(interestTotal),
+      interestByProduct: {
+        mmf: Math.round(interestByProd.mmf),
+        fund724: Math.round(interestByProd.fund724),
+        piggyvest: Math.round(interestByProd.piggyvest),
+      },
+      pots: {
+        mmf: Math.round(mmfBal),
+        fund724: Math.round(f724Bal),
+        piggyvest: Math.round(pvBal),
+        waiting: Math.round(waitingBal),
+      },
+    })
   }
 
   const byDate = new Map(days.map((x) => [x.date, x]))
   const firstDay = days[0]
   const lastSnap = days[days.length - 1]
-  const snapOn = (date: IsoDate): DaySnap => byDate.get(date) ?? (date < firstDay.date ? { ...firstDay, interest: 0 } : lastSnap)
+  const zeroSnap: DaySnap = {
+    date: firstDay.date,
+    balance: 0,
+    interest: 0,
+    interestByProduct: { mmf: 0, fund724: 0, piggyvest: 0 },
+    pots: { mmf: 0, fund724: 0, piggyvest: 0, waiting: 0 },
+  }
+  const snapOn = (date: IsoDate): DaySnap => byDate.get(date) ?? (date < firstDay.date ? zeroSnap : lastSnap)
 
   const billsById = new Map(bills.map((b) => [b.flowId, b]))
   const rows: LedgerRow[] = ledger
@@ -626,6 +705,7 @@ function run(state: State, product: Product, today: IsoDate, diversions: Diversi
       bills,
       interestBy: (date) => snapOn(date).interest,
       balanceOn: (date) => snapOn(date).balance,
+      snapOn,
     },
     deficits,
   }

@@ -56,6 +56,8 @@ export interface Flow {
    * on every plan until `lockedUntil`, then joins as matured money.
    */
   lockedIn?: { product: 'piggyvest'; until: IsoDate }
+  /** Why this planned move was cancelled, kept for audit trail until restored. */
+  cancelReason?: string
 }
 
 export interface RateEntry {

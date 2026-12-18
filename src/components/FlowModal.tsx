@@ -1,4 +1,4 @@
-import { App, AutoComplete, DatePicker, Flex, Form, InputNumber, Modal, Select, Typography } from 'antd'
+import { App, AutoComplete, DatePicker, Flex, Form, Input, InputNumber, Modal, Select, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useMemo } from 'react'
 import { fromKobo, toKobo } from '../engine/format'
@@ -15,6 +15,7 @@ interface Values {
   arrivesOn?: Dayjs
   status: FlowStatus
   linksTo?: string
+  cancelReason?: string
 }
 
 interface Props {
@@ -22,6 +23,8 @@ interface Props {
   onClose(): void
   /** Edit this planned event; leave out to add one. */
   flow?: Flow
+  /** Pre-fill the date picker when adding a move inside a specific month. */
+  defaultDate?: string
 }
 
 const DATE = 'YYYY-MM-DD'
@@ -34,11 +37,12 @@ const KINDS: { value: FlowKind; label: string }[] = [
 ]
 
 /** Add or change a planned money move. Everything recalculates on save. */
-export function FlowModal({ open, onClose, flow }: Props) {
+export function FlowModal({ open, onClose, flow, defaultDate }: Props) {
   const { state, dispatch } = useStore()
   const { message } = App.useApp()
   const [form] = Form.useForm<Values>()
   const kind = Form.useWatch('kind', form)
+  const status = Form.useWatch('status', form)
 
   useEffect(() => {
     if (!open) return
@@ -52,11 +56,12 @@ export function FlowModal({ open, onClose, flow }: Props) {
         arrivesOn: flow.arrivesOn ? dayjs(flow.arrivesOn) : undefined,
         status: flow.status,
         linksTo: flow.linksTo,
+        cancelReason: flow.cancelReason,
       })
     } else {
-      form.setFieldsValue({ kind: 'bill', status: 'planned' })
+      form.setFieldsValue({ kind: 'bill', status: 'planned', date: defaultDate ? dayjs(defaultDate) : undefined })
     }
-  }, [open, flow, form])
+  }, [open, flow, defaultDate, form])
 
   // Names already used, so a bill is spelled the same way every time.
   const names = useMemo(() => [...new Set(state.flows.map((f) => f.reason))].sort().map((value) => ({ value })), [state.flows])
@@ -72,6 +77,7 @@ export function FlowModal({ open, onClose, flow }: Props) {
       status: v.status,
       arrivesOn: v.kind === 'income' && v.arrivesOn ? v.arrivesOn.format(DATE) : undefined,
       linksTo: v.kind === 'return' ? v.linksTo : undefined,
+      cancelReason: v.status === 'cancelled' ? v.cancelReason?.trim() || undefined : undefined,
     }
     if (v.status !== 'done') delete next.actual
     else if (!next.actual) next.actual = { date: next.date, amount: next.amount }
@@ -118,6 +124,15 @@ export function FlowModal({ open, onClose, flow }: Props) {
             />
           </Form.Item>
         </Flex>
+        {status === 'cancelled' && (
+          <Form.Item
+            name="cancelReason"
+            label="Why are you cancelling this?"
+            rules={[{ required: true, whitespace: true, message: 'Add a short reason so you remember why' }]}
+          >
+            <Input.TextArea rows={2} maxLength={160} placeholder="e.g. Spent on holiday travel, deferred to next quarter…" />
+          </Form.Item>
+        )}
         {kind === 'income' && (
           <Form.Item
             name="arrivesOn"
