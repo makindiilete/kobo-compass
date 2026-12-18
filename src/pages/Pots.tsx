@@ -180,7 +180,7 @@ function PotCard({ view, today, onLog, onEditPot }: { view: PotView; today: stri
       <Flex vertical gap={8}>
         {pot.product === 'mmf' && (
           <>
-            <Line label="Units at ₦1.00" value={naira(view.principal)} />
+            <Line label="Units at ₦1.00" value={naira(view.units)} />
             <Line label={stmt ? `Accrued interest · statement to ${shortDate(stmt.postedTo)}, then estimated` : 'Accrued interest (estimated)'} value={nairaExact(view.interest)} />
             <Line label="Rate today" value={percent(view.rate)} />
           </>

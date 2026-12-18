@@ -16,7 +16,8 @@ import { fonts, palette, potColor } from '../theme/tokens'
 export function ComparePage() {
   const { state, derived: d } = useStore()
   const s = state.settings
-  const [date, setDate] = useState(s.horizon)
+  const [rawDate, setDate] = useState(s.horizon)
+  const date = rawDate < s.start || rawDate > s.end ? s.horizon : rawDate
   const row = d.compareOn(date)
   const best = Math.max(...PRODUCTS.map((p) => row.interest[p]))
   const phone = useIsPhone()

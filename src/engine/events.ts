@@ -24,7 +24,9 @@ export interface EventRow {
   rowIds: string[]
   /** The ledger row the amount comes from (the plan-date row of a flow). */
   primaryId: string
-  /** The day of the first step: when you first need to look at it. */
+  /** The ledger row whose date and balance this event sits on. */
+  anchorId: string
+  /** The day this event hits your balance (park date for early savings, due/invest date otherwise). */
   date: IsoDate
   /** The day of the last step. */
   endDate: IsoDate
@@ -42,7 +44,7 @@ export interface EventRow {
   status: 'done' | 'planned'
   /** Empty for a single-row event. */
   steps: EventStep[]
-  /** Total of everything you hold at the end of the event's last step. */
+  /** Total of everything you hold at the end of `date` (always chronological). */
   balance: Kobo
 }
 
@@ -55,11 +57,16 @@ function ownerOf(r: LedgerRow): string | undefined {
   return covers.length === 1 ? covers[0] : undefined
 }
 
-function stepText(r: LedgerRow, primary: LedgerRow, eventLabel: string): string {
+function isParkedSaving(rows: LedgerRow[]): boolean {
+  if (rows.length < 2) return false
+  return rows[0].kind === 'park' || (rows[0].kind === 'income' && rows[1].kind === 'income')
+}
+
+function stepText(r: LedgerRow, primary: LedgerRow, eventLabel: string, parked: boolean): string {
   if (r === primary) {
     if (r.kind === 'bill') return 'Bill is due'
     if (r.kind === 'takeOut') return 'Money goes out'
-    return 'Money arrives'
+    return parked ? 'Joins the plan' : 'Money arrives'
   }
   if (r.kind === 'income') return r.place === 'fund724' ? 'Lands in Fund 724' : 'Money arrives'
   const text = r.note && r.note !== eventLabel ? `${r.label} · ${r.note}` : r.label
@@ -72,14 +79,20 @@ function build(rows: LedgerRow[]): EventRow {
   const primary = planRows[planRows.length - 1] ?? rows[0]
   const first = rows[0]
   const last = rows[rows.length - 1]
+  const parked = isParkedSaving(rows)
+  // Parked savings enter your total on the day they land in Fund 724 (first);
+  // everything else (bills with earlier request/divert, regular savings with invest/lock) hits on the last step.
+  const anchor = parked ? first : last
   const single = rows.length === 1
   const pending = rows.some((r) => r.action && r.status !== 'done')
   const where = rows.filter((r) => PRODUCT_PLACES.includes(r.place)).pop()
+  const moved = anchor.moved && anchor.moved.from !== anchor.date ? anchor.moved : undefined
   return {
     id: first.id,
     rowIds: rows.map((r) => r.id),
     primaryId: primary.id,
-    date: first.date,
+    anchorId: anchor.id,
+    date: anchor.date,
     endDate: last.date,
     label: single ? first.label : primary.label,
     note: single ? first.note : undefined,
@@ -87,12 +100,16 @@ function build(rows: LedgerRow[]): EventRow {
     place: single ? first.place : (where?.place ?? primary.place),
     kinds: rows.map((r) => r.kind),
     flowId: primary.flowId ?? rows.find((r) => r.flowId)?.flowId,
-    moved: rows.find((r) => r.moved)?.moved,
+    moved,
     action: pending,
     status: rows.every((r) => r.status === 'done') ? 'done' : 'planned',
-    // The plan-date row is not a step when it is also the event's first line: the row's own date says it.
-    steps: single ? [] : rows.filter((r) => !(r === primary && r === first)).map((r) => ({ date: r.date, text: stepText(r, primary, primary.label), action: r.action, status: r.status })),
-    balance: last.balance,
+    // Skip repeating the plan-date row when the event's own date (or its "moved from" note) already says it.
+    steps: single
+      ? []
+      : rows
+          .filter((r) => !(r === primary && (r.date === anchor.date || moved?.from === r.date)))
+          .map((r) => ({ date: r.date, text: stepText(r, primary, primary.label, parked), action: r.action, status: r.status })),
+    balance: anchor.balance,
   }
 }
 

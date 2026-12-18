@@ -104,7 +104,7 @@ export function derive(state: State, now: Date): Derived {
       const f = flowsById.get(b.flowId)
       return f?.kind === 'bill' && f.status === 'planned' && b.due >= today
     })
-    .map((b) => billView(b, flowsById.get(b.flowId)))
+    .map((b) => billView(b, flowsById.get(b.flowId), plan, state.settings.cutoff))
     .sort((a, b) => (a.due < b.due ? -1 : 1))
 
   const horizon = state.settings.horizon
@@ -180,7 +180,8 @@ export function planVsReality(state: State, today: IsoDate): PlanVsReality {
   return { planned, actual, gap, takenOut, status, pending }
 }
 
-function billView(b: BillPlan, flow: Flow | undefined): BillView {
+function billView(b: BillPlan, flow: Flow | undefined, plan: Product, cutoff: string): BillView {
+  const cutoffText = cutoff === '14:00' ? '2:00pm' : cutoff
   let tone: BillTone = 'green'
   let note = ''
   if (!b.ok) {
@@ -188,8 +189,12 @@ function billView(b: BillPlan, flow: Flow | undefined): BillView {
     note = "The fund can't release enough in time"
   } else if (b.fromProduct > 0 && b.requestOn) {
     tone = 'lime'
-    note = `Request ${naira(b.fromProduct)} by ${shortDate(b.requestOn)}, before 2:00pm`
+    note = `Request ${naira(b.fromProduct)} by ${shortDate(b.requestOn)}, before ${cutoffText}`
     if (b.viaFund724 > 0) note += ` · ${naira(b.viaFund724)} waits in Fund 724`
+  } else if (b.fromProduct > 0 && plan === 'fund724') {
+    note = b.fromIncoming > 0 ? `${naira(b.fromProduct)} from Fund 724 (instant) · rest from money coming in` : 'Paid from Fund 724 (instant)'
+  } else if (b.fromProduct > 0 && plan === 'piggyvest') {
+    note = b.fromIncoming > 0 ? `${naira(b.fromProduct)} from maturing PiggyVest SafeLock · rest from money coming in` : 'Paid from maturing PiggyVest SafeLock'
   } else if (b.fromParked > 0) {
     note = 'Paid from your savings waiting in Fund 724'
   } else if (b.viaFund724 > 0) {
