@@ -1,4 +1,4 @@
-import { DeleteOutlined, EditOutlined, PlusOutlined, RollbackOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons'
+import { CheckOutlined, DeleteOutlined, EditOutlined, PlusOutlined, RollbackOutlined, StopOutlined, UndoOutlined } from '@ant-design/icons'
 import { App, Button, DatePicker, Flex, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Switch, Table, Tag, Typography } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -11,7 +11,8 @@ import { Was, WasInline } from '../components/Was'
 import { breakEvenRate, PRODUCT_NAMES, PRODUCTS } from '../engine/derive'
 import { longDate, naira, percent, shortDate } from '../engine/format'
 import { rateOn } from '../engine/rates'
-import type { LedgerKind, LedgerRow } from '../engine/simulate'
+import { groupLedger, type EventRow } from '../engine/events'
+import type { LedgerKind } from '../engine/simulate'
 import type { Flow, Holiday, Product, RateEntry } from '../engine/types'
 import { newId } from '../store/reducer'
 import { useStore } from '../store/useStore'
@@ -23,7 +24,7 @@ const OUT: LedgerKind[] = ['bill', 'takeOut', 'request', 'divert']
 const INTEREST: LedgerKind[] = ['dividend', 'maturity']
 const PLACE: Record<string, string> = { mmf: 'GT MMF', fund724: 'Fund 724', piggyvest: 'PiggyVest', outside: 'You', transit: 'On its way' }
 
-interface Row extends LedgerRow {
+interface Row extends EventRow {
   cancelled?: boolean
 }
 
@@ -38,10 +39,10 @@ export function PlanPage() {
   const rows: Row[] = useMemo(() => {
     const cancelled: Row[] = state.flows
       .filter((f) => f.status === 'cancelled')
-      .map((f) => ({ id: `x-${f.id}`, date: f.date, kind: f.kind, label: f.reason, amount: f.kind === 'income' || f.kind === 'return' ? f.amount : -f.amount, place: 'outside', flowId: f.id, action: false, balance: 0, status: 'planned', cancelled: true }))
-    const all = [...d.sim.ledger, ...cancelled].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+      .map((f) => ({ id: `x-${f.id}`, rowIds: [], primaryId: '', date: f.date, endDate: f.date, kinds: [f.kind], label: f.reason, amount: f.kind === 'income' || f.kind === 'return' ? f.amount : -f.amount, place: 'outside', flowId: f.id, action: false, balance: 0, status: 'planned', steps: [], cancelled: true }))
+    const all: Row[] = [...groupLedger(d.sim.ledger), ...cancelled].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     const keep = filter === 'in' ? IN : filter === 'out' ? OUT : filter === 'interest' ? INTEREST : undefined
-    return keep ? all.filter((r) => keep.includes(r.kind)) : all
+    return keep ? all.filter((r) => r.kinds.some((k) => keep.includes(k))) : all
   }, [d.sim.ledger, state.flows, filter])
 
   return (
@@ -51,7 +52,7 @@ export function PlanPage() {
           <Typography.Title level={1} className="display" style={{ margin: 0, fontSize: 30 }}>
             Your plan, event by event
           </Typography.Title>
-          <Typography.Text type="secondary">Every money move is its own row. Change one, and every row after it, every menu and every reminder recalculates.</Typography.Text>
+          <Typography.Text type="secondary">One row for each thing that happens to your money, with its steps underneath. Change one, and every row after it, every menu and every reminder recalculates.</Typography.Text>
         </Flex>
         <Flex gap={10} wrap>
           <Button icon={<UndoOutlined />} disabled={!canUndo} onClick={() => dispatch({ type: 'undo' })}>
@@ -65,7 +66,7 @@ export function PlanPage() {
 
       <Section
         title={`${PRODUCT_NAMES[d.plan]} plan`}
-        info="Balance is the total of everything you hold at the end of that row's date. Grey rows are done; rows you can change have a pencil."
+        info="Each row is one saving, bill or move, with its steps underneath. Balance is the total of everything you hold after the row's last step. Grey rows are done; rows you can change have a pencil. “To do” means there is something left for you to do."
         extra={
           <Segmented<Filter>
             value={filter}
@@ -80,7 +81,7 @@ export function PlanPage() {
         }
       >
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-          {longDate(state.settings.start)} → {longDate(state.settings.end)} · {rows.length} rows · balance is the total on that date
+          {longDate(state.settings.start)} → {longDate(state.settings.end)} · {rows.length} events · balance is the total after each event's last step
         </Typography.Text>
         {phone ? (
           <StackedList<Row> items={rows} rowKey={(r) => r.id} pageSize={25} render={(r) => <LedgerItem row={r} flows={flows} was={was} onEdit={(flow) => setFlowModal({ open: true, flow })} />} />
@@ -114,6 +115,7 @@ export function PlanPage() {
                     {v}
                   </Typography.Text>
                   {r.note && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.note}</Typography.Text>}
+                  <Steps steps={r.steps} />
                 </Flex>
               ),
             },
@@ -124,7 +126,7 @@ export function PlanPage() {
               render: (v: string) => <Place place={v} />,
             },
             { title: 'Amount', dataIndex: 'amount', align: 'right', width: 140, render: (v: number, r) => <WasAmount row={r} was={was}><Amount value={v} /></WasAmount> },
-            { title: 'Balance that day', dataIndex: 'balance', align: 'right', width: 150, render: (v: number, r) => (r.cancelled ? '—' : <WasBalance row={r} was={was}><span className="num">{naira(v)}</span></WasBalance>) },
+            { title: 'Balance after', dataIndex: 'balance', align: 'right', width: 150, render: (v: number, r) => (r.cancelled ? '—' : <WasBalance row={r} was={was}><span className="num">{naira(v)}</span></WasBalance>) },
             {
               title: 'Status',
               dataIndex: 'status',
@@ -176,6 +178,7 @@ function LedgerItem({ row: r, flows, onEdit, was }: RowProps & { was: WasLookup 
           {r.label}
         </Typography.Text>
         {r.note && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{r.note}</Typography.Text>}
+        <Steps steps={r.steps} />
         {r.moved && <Typography.Text type="secondary" style={{ fontSize: 11 }}>moved from {shortDate(r.moved.from)} · {r.moved.why}</Typography.Text>}
         <Flex justify="space-between" align="center" gap={8} wrap>
           <Flex align="center" gap={8} style={{ fontSize: 12 }}>
@@ -192,6 +195,21 @@ function LedgerItem({ row: r, flows, onEdit, was }: RowProps & { was: WasLookup 
             <RowActions row={r} flows={flows} onEdit={onEdit} />
           </Flex>
         </Flex>
+    </Flex>
+  )
+}
+
+/** The steps of an event, one small line each: the day, then what happens. */
+function Steps({ steps }: { steps: Row['steps'] }) {
+  if (steps.length === 0) return null
+  return (
+    <Flex vertical gap={1}>
+      {steps.map((st, i) => (
+        <Typography.Text key={i} type="secondary" style={{ fontSize: 12 }}>
+          {st.status === 'done' ? <CheckOutlined style={{ marginInlineEnd: 4 }} /> : null}
+          <span className="num">{shortDate(st.date)}</span> · {st.text}
+        </Typography.Text>
+      ))}
     </Flex>
   )
 }
@@ -213,7 +231,7 @@ function Amount({ value }: { value: number }) {
 function WasAmount({ row, was, children }: { row: Row; was: WasLookup; children: ReactNode }) {
   if (!was.trying || row.cancelled) return <>{children}</>
   return (
-    <Was was={was.row(row)?.amount} now={row.amount} isNew={was.isNew(row)}>
+    <Was was={was.rowById(row.primaryId)?.amount} now={row.amount} isNew={was.isNewById(row.primaryId)}>
       {children}
     </Was>
   )
@@ -230,20 +248,20 @@ function WasBalance({ row, was, children }: { row: Row; was: WasLookup; children
 
 function wasBalance(row: Row, was: WasLookup): number | undefined {
   if (!was.trying) return undefined
-  return was.row(row)?.balance ?? was.real?.sim.balanceOn(row.date)
+  return was.rowById(row.rowIds[row.rowIds.length - 1])?.balance ?? was.real?.sim.balanceOn(row.endDate)
 }
 
 function StatusTag({ row: r }: { row: Row }) {
   if (r.cancelled) return <Tag>Cancelled</Tag>
   if (r.status === 'done') return <Tag color="success">Done</Tag>
-  return r.action ? <Tag color="gold">To do</Tag> : <Tag>Planned</Tag>
+  return r.action ? <Tag color="gold">To do</Tag> : null
 }
 
 /** Change, cancel or restore the planned move behind a row. */
 function RowActions({ row: r, flows, onEdit }: RowProps) {
   const { dispatch } = useStore()
   const flow = r.flowId ? flows.get(r.flowId) : undefined
-  if (!flow || !['income', 'bill', 'takeOut', 'return'].includes(r.kind)) return null
+  if (!flow || !r.kinds.some((k) => ['income', 'bill', 'takeOut', 'return'].includes(k))) return null
   return (
     <Flex gap={2}>
       <Button type="text" size="small" aria-label="Change" icon={<EditOutlined />} onClick={() => onEdit(flow)} />

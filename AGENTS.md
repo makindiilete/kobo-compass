@@ -48,6 +48,7 @@ src/
 │   ├── simulate.ts    day-by-day run of the plan through one product (incl. bill routing)
 │   ├── pots.ts        the REAL value of each pot, from logged transactions
 │   ├── derive.ts      everything the menus show, from one call: derive(state, now)
+│   ├── events.ts      folds the ledger's steps into one row per event (Plan page); presentation only
 │   ├── describe.ts    the next move in plain English
 │   ├── reminder.ts    the Telegram message (used by scripts/remind.ts)
 │   ├── whatif.ts      your plan vs a what-if trial (compareWhatIf)
