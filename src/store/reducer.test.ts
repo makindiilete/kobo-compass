@@ -39,4 +39,31 @@ describe('reducer', () => {
     expect(c.state).toBe(a.state)
     expect(c.past).toHaveLength(0)
   })
+
+  it('one answer is one change and one undo, and its two sides stay together', () => {
+    const a = start()
+    const b = historyReducer(a, { type: 'record', entry: { type: 'moved', date: '2027-01-01', time: '09:00', from: 'p-pv', to: 'p-mmf', amount: 406_000_00 } })
+    expect(b.state.changes).toHaveLength(1)
+    expect(b.past).toHaveLength(1)
+    const [out, into] = b.state.txns.slice(-2)
+    const edited = historyReducer(b, { type: 'editTxn', txn: { ...into, amount: 405_500_00, time: '10:00' } })
+    expect(edited.state.txns.find((t) => t.id === out.id)).toMatchObject({ type: 'withdraw', amount: 405_500_00, time: '10:00' })
+    const gone = historyReducer(b, { type: 'deleteTxn', id: out.id })
+    expect(gone.state.txns).toEqual(a.state.txns)
+  })
+
+  it('deleting one of two deposits that settle a pay keeps the other', () => {
+    const s = start()
+    s.state.pots.push({ id: 'p-724', name: 'GT Fund 724', product: 'fund724', inPlan: false })
+    const b = historyReducer(s, {
+      type: 'record',
+      entry: { type: 'paid', date: '2026-12-06', time: '09:00', flowId: 's-back', parts: [{ potId: 'p-mmf', amount: 300_000_00 }, { potId: 'p-724', amount: 200_000_00 }] },
+    })
+    const back = (h: History) => h.state.flows.find((f) => f.id === 's-back')!
+    expect(back(b).actual?.amount).toBe(500_000_00)
+    const [one, two] = b.state.txns.slice(-2)
+    const c = historyReducer(b, { type: 'deleteTxn', id: two.id })
+    expect(back(c)).toMatchObject({ status: 'done', actual: { amount: 300_000_00 } })
+    expect(back(historyReducer(c, { type: 'deleteTxn', id: one.id })).status).toBe('planned')
+  })
 })

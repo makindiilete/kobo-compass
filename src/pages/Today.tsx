@@ -3,7 +3,8 @@ import { Alert, Button, Empty, Flex, Progress, Tag, Typography } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { FlowModal } from '../components/FlowModal'
 import { Section } from '../components/Section'
-import { TransactionModal } from '../components/TransactionModal'
+import { CheckBalanceModal } from '../components/CheckBalanceModal'
+import { WhatHappenedModal } from '../components/WhatHappenedModal'
 import { useWas } from '../components/useWas'
 import { Was, WasInline } from '../components/Was'
 import { Diff, WhatIfCompare } from '../components/WhatIfCompare'
@@ -11,7 +12,9 @@ import { daysBetween } from '../engine/calendar'
 import { idleCost, PRODUCT_NAMES, PRODUCTS, type BillView } from '../engine/derive'
 import { describeMove } from '../engine/describe'
 import { longDate, naira, nairaSigned, percent, relativeDays, shortDate } from '../engine/format'
+import type { PotView } from '../engine/pots'
 import { rateOn } from '../engine/rates'
+import { startFrom, type Start } from '../engine/record'
 import type { Flow } from '../engine/types'
 import { useStore } from '../store/useStore'
 import { palette, potColor } from '../theme/tokens'
@@ -40,16 +43,26 @@ function greeting(): string {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
 }
 
+/** One line on where a pot's money stands. Money on its way has its own line, so it is left out here. */
+function potLine(p: PotView, today: string): string {
+  if (p.pot.closed) return 'Closed'
+  if (p.pot.product === 'mmf') return `${naira(p.units - p.onTheWay)} units + ${naira(p.interest)} interest`
+  if (p.value === 0) return 'Empty'
+  if (p.matured) return `Matured ${shortDate(p.matured.since)} · ${naira(p.matured.amount)} to move`
+  const lock = p.holdings.map((h) => h.until).filter((u) => u && u > today).sort()[0]
+  return lock ? `Locked till ${shortDate(lock)}` : `${naira(p.principal)} + ${naira(p.interest)} interest`
+}
+
 export function TodayPage() {
-  const { state, derived: d, isSample, real, whatIf } = useStore()
+  const { state, derived: d, dispatch, isSample, real, whatIf } = useStore()
   const trying = Boolean(whatIf.steps?.length)
   const was = useWas()
   const [logOpen, setLogOpen] = useState(false)
-  const [settleFlow, setSettleFlow] = useState<Flow>()
-  const [preset, setPreset] = useState<{ potId?: string; kind?: 'in' | 'out' | 'move' }>()
+  const [start, setStart] = useState<Start>()
+  const [checking, setChecking] = useState(false)
   const [editFlow, setEditFlow] = useState<Flow>()
   const [allBills, setAllBills] = useState(false)
-  const live = useLiveTotal(d.total.value, d.total.perDay)
+  const live = useLiveTotal(d.total.landed, d.total.perDay)
   const open = d.pots.filter((p) => !p.pot.closed && p.value > 0)
   const move = d.nextMove
   const moveText = useMemo(() => (move ? describeMove(move, state, d.sim.bills) : undefined), [move, state, d.sim.bills])
@@ -57,15 +70,8 @@ export function TodayPage() {
   const pvr = d.planVsReality
   const best = Math.max(...PRODUCTS.map((p) => d.year.interest[p]))
 
-  const markDone = () => {
-    if (!move) return
-    const parking = state.pots.find((p) => p.product === 'fund724' && !p.closed)
-    const planPot = state.pots.find((p) => p.product === state.settings.plan && !p.closed)
-    if (move.kind === 'park') setPreset({ potId: parking?.id, kind: 'in' })
-    else if (move.kind === 'request') setPreset({ potId: planPot?.id, kind: 'out' })
-    else if (move.kind === 'divert') setPreset({ potId: parking?.id, kind: 'in' })
-    else setPreset({ potId: planPot?.id, kind: 'in' })
-    setSettleFlow(moveFlow?.status === 'planned' ? moveFlow : undefined)
+  const log = (from?: Start) => {
+    setStart(from)
     setLogOpen(true)
   }
 
@@ -78,8 +84,8 @@ export function TodayPage() {
             {greeting()}
           </Typography.Title>
         </Flex>
-        <Button type="primary" size="large" icon={<PlusOutlined />} onClick={() => (setPreset(undefined), setSettleFlow(undefined), setLogOpen(true))}>
-          Log a transaction
+        <Button type="primary" size="large" icon={<PlusOutlined />} onClick={() => log()}>
+          Log what happened
         </Button>
       </Flex>
 
@@ -92,7 +98,7 @@ export function TodayPage() {
       <CutoffBanner />
 
       <div className="grid-2">
-        <Section title="All your money · live" info="Every open pot at its real value right now, including the interest earned so far today. It ticks up as the day goes on." extra={isSample ? <Tag color="warning">Sample figures · not yours</Tag> : <Typography.Text type="secondary" style={{ fontSize: 12 }}>includes today's interest so far</Typography.Text>}>
+        <Section title="All your money · live" info="What your pots show right now, including the interest earned so far today. Money you sent that has not landed is listed below it: it is yours, but it earns nothing until it lands." extra={isSample ? <Tag color="warning">Sample figures · not yours</Tag> : <Typography.Text type="secondary" style={{ fontSize: 12 }}>includes today's interest so far</Typography.Text>}>
           <Flex align="baseline" gap={14} wrap>
             <span className="display num" style={{ fontSize: 46, fontWeight: 700, lineHeight: 1.1 }}>
               {naira(live)}
@@ -101,9 +107,28 @@ export function TodayPage() {
               {nairaSigned(d.total.perDay)} a day
             </Tag>
           </Flex>
+          {d.total.onTheWay > 0 && (
+            <Flex vertical gap={8} style={{ padding: 12, borderRadius: 12, background: palette.sidebar, border: `1px solid ${palette.line}` }} data-testid="on-its-way">
+              {d.pots.flatMap((p) =>
+                p.coming.map((c) => (
+                  <Flex key={c.txnId} align="center" justify="space-between" gap={10} wrap>
+                    <Typography.Text>
+                      <strong className="num">{naira(c.amount)}</strong> on its way · earns from {shortDate(c.landsOn)}
+                    </Typography.Text>
+                    <Button size="small" onClick={() => dispatch({ type: 'landed', id: c.txnId })}>
+                      It's showing now
+                    </Button>
+                  </Flex>
+                )),
+              )}
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                Your total once it all lands: <span className="num">{naira(live + d.total.onTheWay)}</span>
+              </Typography.Text>
+            </Flex>
+          )}
           <Flex style={{ height: 8, borderRadius: 4, overflow: 'hidden', background: palette.sidebar }} aria-hidden>
             {open.map((p) => (
-              <span key={p.pot.id} style={{ width: `${(p.value / Math.max(1, d.total.value)) * 100}%`, background: potColor[p.pot.product] }} />
+              <span key={p.pot.id} style={{ width: `${((p.value - p.onTheWay) / Math.max(1, d.total.landed)) * 100}%`, background: potColor[p.pot.product] }} />
             ))}
           </Flex>
           <Flex vertical gap={10}>
@@ -113,21 +138,18 @@ export function TodayPage() {
                 <Flex vertical style={{ flex: 1, minWidth: 0 }}>
                   <Typography.Text>{p.pot.name}</Typography.Text>
                   <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {p.pot.closed
-                      ? 'Closed'
-                      : p.pot.product === 'mmf'
-                        ? `${naira(p.units)} units + ${naira(p.interest)} interest`
-                        : p.pot.product === 'piggyvest' && p.holdings[0]?.until
-                          ? `Locked till ${shortDate(p.holdings[0].until)}`
-                          : `${naira(p.principal)} + ${naira(p.interest)} interest`}
+                    {potLine(p, d.today)}
                   </Typography.Text>
                 </Flex>
                 <Typography.Text className="num" strong={!p.pot.closed} type={p.pot.closed ? 'secondary' : undefined}>
-                  {p.pot.closed ? '—' : naira(p.value)}
+                  {p.pot.closed ? '—' : naira(p.value - p.onTheWay)}
                 </Typography.Text>
               </Flex>
             ))}
           </Flex>
+          <Button type="link" style={{ alignSelf: 'start', padding: 0, height: 'auto' }} onClick={() => setChecking(true)}>
+            Does GT show the same?
+          </Button>
         </Section>
 
         <Section title="Your next move" info="The next thing you need to do, worked out from your plan. Change the plan and this changes with it.">
@@ -155,7 +177,7 @@ export function TodayPage() {
                 </Typography.Text>
               )}
               <Flex gap={10} wrap style={{ marginTop: 'auto' }}>
-                <Button type="primary" onClick={markDone}>
+                <Button type="primary" onClick={() => log(startFrom(state, d, move))}>
                   Mark as done
                 </Button>
                 {moveFlow && <Button onClick={() => setEditFlow(moveFlow)}>I changed my mind</Button>}
@@ -259,7 +281,8 @@ export function TodayPage() {
         </Section>
       </div>
 
-      <TransactionModal open={logOpen} onClose={() => setLogOpen(false)} settleFlow={settleFlow} preset={preset} />
+      <WhatHappenedModal open={logOpen} onClose={() => setLogOpen(false)} start={start} />
+      <CheckBalanceModal open={checking} onClose={() => setChecking(false)} onLog={() => (setChecking(false), log())} />
       <FlowModal open={Boolean(editFlow)} flow={editFlow} onClose={() => setEditFlow(undefined)} />
     </Flex>
   )

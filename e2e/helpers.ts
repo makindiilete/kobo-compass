@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { sampleState } from '../src/engine/sample'
 import type { State } from '../src/engine/types'
 
@@ -31,6 +31,12 @@ export async function setupApp(page: Page, opts: { now?: string; state?: State }
       expect(errors, `Unexpected browser errors:\n${errors.join('\n')}`).toEqual([])
     },
   }
+}
+
+/** Opens an antd Select and picks the option containing `text`. */
+export async function choose(page: Page, select: Locator, text: string) {
+  await select.click()
+  await page.locator('.ant-select-dropdown:visible .ant-select-item-option', { hasText: text }).first().click()
 }
 
 /** A fictional state matching the multi-step Dec/Jan scenario (early return after 2pm, parked Dec savings, 31 Dec bonus, 2 Jan bill). */

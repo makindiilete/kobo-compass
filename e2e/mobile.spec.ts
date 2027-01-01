@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { decemberScenarioState, setupApp } from './helpers'
+import { newYearsDay } from './record.shared'
 
 test.describe('Phone layout (390×844)', () => {
   test('every page uses bottom tabs, stacked lists instead of wide tables, and has zero horizontal overflow', async ({ page }) => {
@@ -29,5 +30,9 @@ test.describe('Phone layout (390×844)', () => {
     await expect(page.getByRole('dialog', { name: /What if/ })).toBeVisible()
 
     app.assertNoErrors()
+  })
+
+  test("New Year's Day: the What happened form works and fits on a phone", async ({ page }) => {
+    await newYearsDay(page)
   })
 })

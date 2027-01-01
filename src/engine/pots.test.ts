@@ -13,6 +13,19 @@ describe('pots', () => {
     expect(v.interest).toBe(real)
   })
 
+  it('offers a statement as a new rate only when it could be one', () => {
+    const s = sampleState()
+    const check = (percent: number) => {
+      const amount = Math.round((5_000_000_00 * (percent / 100) * 4) / 365)
+      return valuePot({ ...s, txns: [...s.txns, { id: 'st', potId: 'p-mmf', type: 'statement', date: '2026-12-05', amount, postedTo: '2026-12-04' }] }, s.pots[0], '2026-12-05').statements[0].newRate
+    }
+    expect(check(16)).toBeCloseTo(16, 1)
+    // 66% is interest left over from money that has since moved, not a rate.
+    expect(check(66)).toBeUndefined()
+    // Already the rate in use: nothing to add.
+    expect(check(17)).toBeUndefined()
+  })
+
   it('a SafeLock shows its payout after tax', () => {
     const s = sampleState()
     const v = valuePot(s, s.pots[1], '2026-12-06')

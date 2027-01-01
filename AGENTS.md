@@ -49,6 +49,7 @@ src/
 │   ├── rates.ts       rate in force on a date, daily interest, implied rate
 │   ├── simulate.ts    day-by-day run of the plan through one product (incl. bill routing)
 │   ├── pots.ts        the REAL value of each pot, from logged transactions
+│   ├── record.ts      "What happened?": paid, moved, bill or balance check → one change; preview() shows it before saving
 │   ├── derive.ts      everything the menus show, from one call: derive(state, now)
 │   ├── monthly.ts     monthly statement cards (Opening + In − Out + Interest = Closing)
 │   ├── events.ts      folds the ledger's steps into one row per event; presentation only
@@ -60,7 +61,7 @@ src/
 │   └── sample.ts      a FICTIONAL plan for tests and the first-run demo
 ├── store/             reducer.ts (change log + undo), local.ts, gist.ts, StoreContext.tsx, useStore.ts, whatIf.ts (trial builders)
 ├── pages/             Today, Compare, Plan, Pots, Settings
-├── components/        shared antd-based parts (TransactionModal, FlowModal, InterestChart, Section, Info, Shell)
+├── components/        shared antd-based parts (WhatHappenedModal, CheckBalanceModal, EditTransactionModal, FlowModal, InterestChart, Section, Info, Shell)
 └── theme/             antd theme tokens (Night Ledger palette)
 scripts/remind.ts      Telegram reminder, run by GitHub Actions (reuses src/engine)
 .github/workflows/     deploy.yml (deploy), reminders.yml (weekday cron)
@@ -81,6 +82,10 @@ scripts/remind.ts      Telegram reminder, run by GitHub Actions (reuses src/engi
 9. **Every product sees the same money in and out** (Compare is fair). Only the product rules differ.
 10. **Every kobo is kept:** for each product, `balance(end) = money in − money out + interest`. There is a test for it; keep it green.
 11. **What-if trials never reach the Gist.** A trial is `WhatIfStep[]` in localStorage (`kobo-compass/what-if`); the store shows `plan + trial` but saves and syncs only the real plan. Only plan edits (`PlanAction`) may go into a trial; real money (transactions, pots, restore) is refused while one is on. **Apply** = one `applyWhatIf` action (one undo step, one change-log line).
+12. **Real money is recorded through `record()` only.** The user says what happened (paid, moved, paid a bill); they never choose transaction types. Moving your own money writes two linked transactions (`moveId`) and never raises the total. Editing or deleting one side does the same to the other.
+13. **Money on its way is not in the headline.** An MMF deposit is `onTheWay` until its value date, or until the user confirms it shows (`landed`). It earns nothing until then. The headline is `total.landed`; `total.onTheWay` has its own line.
+14. **Several transactions can settle one planned flow** (pay split over two pots). The flow's `actual` is their sum.
+15. **A balance check never forces a match.** If the provider's figure disagrees, say what looks wrong and change nothing.
 
 ### How to add a rule or a product
 
