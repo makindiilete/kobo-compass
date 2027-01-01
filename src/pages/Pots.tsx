@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react'
 import { Section } from '../components/Section'
 import { StackedList } from '../components/StackedList'
 import { useIsPhone } from '../components/useIsPhone'
-import { TransactionModal } from '../components/TransactionModal'
+import { CheckBalanceModal } from '../components/CheckBalanceModal'
+import { EditTransactionModal } from '../components/EditTransactionModal'
+import { WhatHappenedModal } from '../components/WhatHappenedModal'
 import { longDate, naira, nairaExact, percent, shortDate } from '../engine/format'
 import type { PotView } from '../engine/pots'
+import { potFor, type Start } from '../engine/record'
 import type { Pot, PotTxn, Product } from '../engine/types'
 import { newId } from '../store/reducer'
 import { useStore } from '../store/useStore'
@@ -16,18 +19,24 @@ const PRODUCT_LABEL: Record<Product, string> = { mmf: 'GT Money Market Fund', fu
 
 export function PotsPage() {
   const { state, derived: d, dispatch, canUndo } = useStore()
-  const [log, setLog] = useState<{ open: boolean; editing?: PotTxn; potId?: string; kind?: 'in' | 'out' | 'statement' }>({ open: false })
+  const [log, setLog] = useState<{ open: boolean; start?: Start }>({ open: false })
+  const [editing, setEditing] = useState<PotTxn>()
+  const [check, setCheck] = useState<{ open: boolean; potId?: string }>({ open: false })
   const [potModal, setPotModal] = useState<{ open: boolean; pot?: Pot }>({ open: false })
   const [showClosed, setShowClosed] = useState(false)
   const visible = d.pots.filter((p) => showClosed || !p.pot.closed)
   const phone = useIsPhone()
   const txns = [...state.txns].sort((a, b) => (a.date < b.date ? 1 : -1))
   const potName = (id: string) => state.pots.find((p) => p.id === id)?.name
-  const settles = (id?: string) => state.flows.find((f) => f.id === id)?.reason
+  const flowName = (id?: string) => state.flows.find((f) => f.id === id)?.reason
+  const what = (t: PotTxn) => {
+    const bill = flowName(t.forBill)
+    return [flowName(t.settles), bill && `waiting for ${bill}`].filter(Boolean).join(' · ') || (t.moveId ? t.note : undefined)
+  }
   const actions = (t: PotTxn) => (
     <Flex gap={4}>
-      <Button type="text" size="small" aria-label="Edit" icon={<EditOutlined />} onClick={() => setLog({ open: true, editing: t })} />
-      <Popconfirm title="Delete this transaction?" description="Every figure recalculates. You can undo it." okText="Delete" onConfirm={() => dispatch({ type: 'deleteTxn', id: t.id })}>
+      {t.balance === undefined && <Button type="text" size="small" aria-label="Edit" icon={<EditOutlined />} onClick={() => setEditing(t)} />}
+      <Popconfirm title="Delete this transaction?" description={t.moveId ? 'Both sides of the move go. Every figure recalculates. You can undo it.' : 'Every figure recalculates. You can undo it.'} okText="Delete" onConfirm={() => dispatch({ type: 'deleteTxn', id: t.id })}>
         <Button type="text" size="small" danger aria-label="Delete" icon={<DeleteOutlined />} />
       </Popconfirm>
     </Flex>
@@ -40,14 +49,14 @@ export function PotsPage() {
           <Typography.Title level={1} className="display" style={{ margin: 0, fontSize: 30 }}>
             Your pots
           </Typography.Title>
-          <Typography.Text type="secondary">What's really where. Log each move, and check it against your GT and PiggyVest statements.</Typography.Text>
+          <Typography.Text type="secondary">What's really where. Say what happened when money moves, and check any pot against what the GT app shows.</Typography.Text>
         </Flex>
         <Flex gap={10} wrap>
           <Button icon={<PlusOutlined />} onClick={() => setPotModal({ open: true })}>
             Open a pot
           </Button>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setLog({ open: true })}>
-            Log a transaction
+            Log what happened
           </Button>
         </Flex>
       </Flex>
@@ -63,7 +72,8 @@ export function PotsPage() {
             key={p.pot.id}
             view={p}
             today={d.today}
-            onLog={(kind) => setLog({ open: true, potId: p.pot.id, kind })}
+            onMove={() => setLog({ open: true, start: { type: 'moved', from: p.pot.id, to: potFor(state, state.settings.plan)?.id ?? '', amount: p.matured?.amount ?? 0 } })}
+            onCheck={() => setCheck({ open: true, potId: p.pot.id })}
             onEditPot={() => setPotModal({ open: true, pot: p.pot })}
           />
         ))}
@@ -88,8 +98,8 @@ export function PotsPage() {
                   <Typography.Text>{potName(t.potId)}</Typography.Text>
                   <Flex justify="space-between" align="center" gap={8}>
                     <Flex align="center" gap={6} wrap style={{ minWidth: 0 }}>
-                      <TypeTag type={t.type} />
-                      {settles(t.settles) && <Typography.Text type="secondary" style={{ fontSize: 12 }}>settles {settles(t.settles)}</Typography.Text>}
+                      <TypeTag txn={t} />
+                      {what(t) && <Typography.Text type="secondary" style={{ fontSize: 12 }}>{what(t)}</Typography.Text>}
                     </Flex>
                     {actions(t)}
                   </Flex>
@@ -110,10 +120,10 @@ export function PotsPage() {
             {
               title: 'Type',
               dataIndex: 'type',
-              render: (v: PotTxn['type']) => <TypeTag type={v} />,
+              render: (_, t) => <TypeTag txn={t} />,
             },
             { title: 'Amount', dataIndex: 'amount', align: 'right', render: (v: number, t) => <span className="num">{t.type === 'statement' ? nairaExact(v) : naira(v)}</span> },
-            { title: 'Settles', dataIndex: 'settles', render: (v?: string) => settles(v) ?? <Typography.Text type="secondary">—</Typography.Text> },
+            { title: 'What for', key: 'for', render: (_, t) => what(t) ?? <Typography.Text type="secondary">—</Typography.Text> },
             {
               title: '',
               key: 'actions',
@@ -153,13 +163,15 @@ export function PotsPage() {
         )}
       </Section>
 
-      <TransactionModal open={log.open} editing={log.editing} preset={{ potId: log.potId, kind: log.kind }} onClose={() => setLog({ open: false })} />
+      <WhatHappenedModal open={log.open} start={log.start} onClose={() => setLog({ open: false })} />
+      <CheckBalanceModal open={check.open} potId={check.potId} onClose={() => setCheck({ open: false })} onLog={() => (setCheck({ open: false }), setLog({ open: true }))} />
+      <EditTransactionModal txn={editing} onClose={() => setEditing(undefined)} />
       <PotModal open={potModal.open} pot={potModal.pot} onClose={() => setPotModal({ open: false })} />
     </Flex>
   )
 }
 
-function PotCard({ view, today, onLog, onEditPot }: { view: PotView; today: string; onLog(kind: 'in' | 'out' | 'statement'): void; onEditPot(): void }) {
+function PotCard({ view, today, onMove, onCheck, onEditPot }: { view: PotView; today: string; onMove(): void; onCheck(): void; onEditPot(): void }) {
   const { pot } = view
   const stmt = view.statements[view.statements.length - 1]
   const locked = pot.product === 'piggyvest' && view.holdings.some((h) => h.until && h.until > today)
@@ -172,15 +184,20 @@ function PotCard({ view, today, onLog, onEditPot }: { view: PotView; today: stri
         </Flex>
       }
       info={`${PRODUCT_LABEL[pot.product]}. ${pot.inPlan ? 'Counts toward plan vs reality.' : 'Kept outside the plan.'}`}
-      extra={pot.closed ? <Tag>Closed</Tag> : <Tag color={locked ? 'processing' : 'success'}>{locked ? 'Locked' : 'Open'}</Tag>}
+      extra={pot.closed ? <Tag>Closed</Tag> : <Tag color={view.matured ? 'warning' : locked ? 'processing' : 'success'}>{view.matured ? 'Matured' : locked ? 'Locked' : 'Open'}</Tag>}
     >
       <span className="display num" style={{ fontSize: 34, fontWeight: 700, fontFamily: fonts.display }}>
-        {naira(view.value)}
+        {naira(view.value - view.onTheWay)}
       </span>
+      {view.coming.map((c) => (
+        <Typography.Text key={c.txnId} type="secondary">
+          Plus {naira(c.amount)} on its way, earning from {shortDate(c.landsOn)}
+        </Typography.Text>
+      ))}
       <Flex vertical gap={8}>
         {pot.product === 'mmf' && (
           <>
-            <Line label="Units at ₦1.00" value={naira(view.units)} />
+            <Line label="Units at ₦1.00" value={naira(view.units - view.onTheWay)} />
             <Line label={stmt ? `Accrued interest · statement to ${shortDate(stmt.postedTo)}, then estimated` : 'Accrued interest (estimated)'} value={nairaExact(view.interest)} />
             <Line label="Rate today" value={percent(view.rate)} />
           </>
@@ -196,7 +213,7 @@ function PotCard({ view, today, onLog, onEditPot }: { view: PotView; today: stri
           view.holdings.map((h) => (
             <Flex key={h.txnId} vertical gap={4}>
               <Line label={`Locked ${shortDate(h.date)}`} value={naira(h.amount)} />
-              {h.until && h.payout !== undefined && <Line label={`Pays to Flexi · ${shortDate(h.until)}`} value={naira(h.payout)} />}
+              {h.until && h.payout !== undefined && <Line label={`${h.until <= today ? 'Matured' : 'Pays to Flexi'} · ${shortDate(h.until)}`} value={naira(h.payout)} />}
             </Flex>
           ))}
       </Flex>
@@ -224,23 +241,24 @@ function PotCard({ view, today, onLog, onEditPot }: { view: PotView; today: stri
           <Typography.Text style={{ fontSize: 13 }}>
             Statement to {shortDate(stmt.postedTo)}: {nairaExact(stmt.actual)} vs {nairaExact(stmt.expected)} expected
           </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            That's {percent(Number(stmt.impliedRate.toFixed(2)))} a year over {stmt.days} days. Add it to the rate history on the Plan page so every figure follows it.
-          </Typography.Text>
+          {stmt.newRate !== undefined && (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              That's {percent(Number(stmt.newRate.toFixed(2)))} a year over {stmt.days} days. Add it to the rate history on the Plan page so every figure follows it.
+            </Typography.Text>
+          )}
         </Flex>
       )}
 
       {!pot.closed && (
         <Flex gap={8} wrap style={{ marginTop: 'auto' }}>
-          <Button size="small" onClick={() => onLog('in')}>
-            Money in
-          </Button>
-          <Button size="small" onClick={() => onLog('out')}>
-            Money out
-          </Button>
-          {pot.product === 'mmf' && (
-            <Button size="small" onClick={() => onLog('statement')}>
-              Check against statement
+          {view.matured && (
+            <Button size="small" type="primary" onClick={onMove}>
+              I moved it
+            </Button>
+          )}
+          {pot.product !== 'piggyvest' && (
+            <Button size="small" onClick={onCheck}>
+              Does GT show the same?
             </Button>
           )}
           <Button size="small" type="text" icon={<EditOutlined />} onClick={onEditPot} aria-label="Edit pot" />
@@ -263,8 +281,11 @@ function Line({ label, value }: { label: string; value: string }) {
   )
 }
 
-function TypeTag({ type }: { type: PotTxn['type'] }) {
-  return <Tag color={type === 'deposit' ? 'success' : type === 'withdraw' ? 'error' : 'processing'}>{type === 'deposit' ? 'Money in' : type === 'withdraw' ? 'Money out' : 'Statement'}</Tag>
+function TypeTag({ txn: t }: { txn: PotTxn }) {
+  if (t.type === 'statement') return <Tag color="processing">{t.balance === undefined ? 'Statement' : 'Balance check'}</Tag>
+  const into = t.type === 'deposit'
+  if (t.moveId) return <Tag>{into ? 'Moved in' : 'Moved out'}</Tag>
+  return <Tag color={into ? 'success' : 'error'}>{into ? 'Money in' : 'Money out'}</Tag>
 }
 
 function PotModal({ open, pot, onClose }: { open: boolean; pot?: Pot; onClose(): void }) {

@@ -40,10 +40,10 @@ test.describe('What-if mode end-to-end', () => {
     // Navigate to Today: real money Save button is disabled in What-if mode
     await page.getByRole('link', { name: 'Today' }).click()
     await expect(page.getByRole('heading', { name: 'What changes' })).toBeVisible()
-    await page.getByRole('button', { name: 'Log a transaction' }).click()
-    const txnDialog = page.getByRole('dialog', { name: 'Log a transaction' })
+    await page.getByRole('button', { name: 'Log what happened' }).click()
+    const txnDialog = page.getByRole('dialog', { name: 'What happened?' })
     await expect(txnDialog.getByText('A what-if trial is on')).toBeVisible()
-    await expect(txnDialog.getByRole('button', { name: 'Save and recalculate' })).toBeDisabled()
+    await expect(txnDialog.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
     await txnDialog.getByRole('button', { name: 'Cancel' }).click()
 
     // Apply What-if from the banner

@@ -69,11 +69,13 @@ test.describe('Today page', () => {
     await expect(page.getByText(/Put your December savings, ₦400,000/)).toBeVisible()
     await page.getByRole('button', { name: 'Mark as done' }).click()
 
-    const dialog = page.getByRole('dialog', { name: 'Log a transaction' })
+    const dialog = page.getByRole('dialog', { name: 'What happened?' })
     await expect(dialog).toBeVisible()
-    // Pre-filled with December savings amount (400,000) and settles selection
-    await expect(dialog).toContainText('Yes: December savings')
-    await dialog.getByRole('button', { name: 'Save and recalculate' }).click()
+    // Pre-filled with the December savings and its amount, and the total after it
+    await expect(dialog.getByRole('radio', { name: /I got paid/ })).toBeChecked()
+    await expect(dialog).toContainText('December savings · ₦400,000')
+    await expect(dialog.getByTestId('before-after')).toContainText('December savings is marked done')
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
 
     // December savings is now settled, so Next move advances to the January send
     await expect(page.getByText(/Put your December savings, ₦400,000/)).toHaveCount(0)

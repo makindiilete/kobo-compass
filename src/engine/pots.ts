@@ -37,6 +37,8 @@ export interface StatementCheck {
   expected: Kobo
   /** The yearly rate the statement implies, on the units held over those days. */
   impliedRate: number
+  /** The implied rate, when it differs from the rate in use and is close enough to be a real one: worth adding to the rate history. */
+  newRate?: number
   days: number
 }
 
@@ -69,6 +71,9 @@ export interface PotView {
 export function matchTolerance(unchecked: Kobo): Kobo {
   return Math.max(100_000, Math.round(unchecked * 0.15))
 }
+
+/** A statement further than this from the rate in use (points) holds interest from other money, not a new rate. */
+const MAX_RATE_MOVE = 3
 
 /** PiggyVest pays a little more or less than worked out: this close to a whole lock is the whole lock. */
 export const PAYOUT_TOLERANCE = 0.02
@@ -214,12 +219,15 @@ export function valuePot(state: State, pot: Pot, today: IsoDate, fraction = 0): 
       const avgUnits = days > 0 ? unitsDays / days : 0
       const shown = t.balance === undefined ? t.amount : interestFromBalance(t)
       if (shown === undefined) continue
+      const implied = impliedRate(avgUnits, shown - (accrued - sinceStatement), days)
+      const gap = Math.abs(implied - rateOn(state.rates, product, d))
       statements.push({
         txnId: t.id,
         postedTo: d,
         actual: Math.round(shown),
         expected: Math.round(accrued),
-        impliedRate: impliedRate(avgUnits, shown - (accrued - sinceStatement), days),
+        impliedRate: implied,
+        newRate: gap >= 0.05 && gap <= MAX_RATE_MOVE ? implied : undefined,
         days,
       })
       accrued = shown

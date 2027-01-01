@@ -64,13 +64,16 @@ Every card has an **ⓘ**: hover on a laptop, tap on a phone, for a plain-Englis
 
 Example: you took ₦500,000 out on 1 Dec for a trip and planned to return it on 2 Jan. You return it early instead, on Sunday 6 Dec, into the MMF.
 
-1. Press **Log a transaction**.
-2. Enter the amount and the pot. Kobo Compass asks **"Does this settle something you planned?"** and suggests the planned return.
-3. Before you save, it tells you what will change:
+1. Press **Log what happened**. There is one question, **What happened?**, with three answers:
+   - **I got paid**: new money came in. Say how much, and where it went if it was split.
+   - **I moved my own money**: for example PiggyVest to the MMF. Your total can't go up.
+   - **I paid a bill**: money left for good.
+2. Here, pick **I got paid**, then the planned return.
+3. Before you save, it shows your total before and after, and what will change:
 
-![Log a transaction](docs/screenshots/log-transaction.png)
+![What happened?](docs/screenshots/what-happened.png)
 
-4. Press **Save and recalculate**. Then:
+4. Press **Save**. Then:
 
 ```
  deposit ₦500,000 · Sun 6 Dec, 11:00
@@ -88,6 +91,10 @@ Example: you took ₦500,000 out on 1 Dec for a trip and planned to return it on
  Pots ─── new subscription with its unlock date
  Telegram reminders ─ follow the new plan
 ```
+
+Money sent to the MMF takes a working day to land. Until then it is listed as **on its way**: it is not in the big total and earns nothing. If GT shows it sooner, press **It's showing now**.
+
+If a SafeLock has matured and you log that money as new pay, the app asks whether it is your PiggyVest money, so it is never counted twice.
 
 Other ways to change your mind:
 
@@ -319,10 +326,11 @@ It opens full screen, works offline from the last copy, and syncs when you're ba
 
 | I want to… | Do this |
 |---|---|
-| Log money I sent | Today or Pots → **Log a transaction** → pick "Yes: …" if it settles a planned move |
+| Log money that came in | Today or Pots → **Log what happened** → **I got paid** |
+| Log a bill I paid | Log what happened → **I paid a bill** |
 | Mark today's move as done | Today → Your next move → **Mark as done** |
-| Move money between pots | Log a transaction → **Move** (e.g. Fund 724 → MMF) |
-| Check the MMF against GT's statement | Pots → GT MMF → **Check against statement** → enter accrued interest and "posted up to" |
+| Move money between pots | Log what happened → **I moved my own money** (e.g. PiggyVest → MMF) |
+| Check a pot against the GT app | Today or Pots → **Does GT show the same?** → type the balance GT shows. If it doesn't match, it says what looks wrong |
 | Record a new rate | Plan → Rates and rules → **New rate** (statement, quoted or estimate) |
 | Add or move a public holiday | Plan → Non-working days → **Add a day** or ✎ (≈ marks dates awaiting the Federal Government's announcement) |
 | Add a bill | Plan → **Add a planned move** → "Money out for a bill" |
@@ -364,7 +372,7 @@ src/
 ├── engine/     pure TypeScript: calendar, rates, simulate, pots, derive, describe, reminder, format
 ├── store/      reducer (change log + undo), local cache, Gist sync, React context
 ├── pages/      Today, Compare, Plan, Pots, Settings
-├── components/ TransactionModal, FlowModal, InterestChart, Section, Info, Shell
+├── components/ WhatHappenedModal, CheckBalanceModal, EditTransactionModal, FlowModal, InterestChart, Section, Info, Shell
 └── theme/      Night Ledger tokens for antd
 scripts/remind.ts            the Telegram reminder
 public/                      PWA manifest, icons, service worker
