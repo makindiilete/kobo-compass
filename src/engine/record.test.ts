@@ -305,6 +305,19 @@ describe("does the provider's balance match?", () => {
     expect(view.onTheWay).toBe(0)
   })
 
+  it("matches a balance that already has today's interest in it, without counting today twice", () => {
+    const evening = at('2027-01-01T21:00:00Z')
+    const checked = run(s, { type: 'check', potId: 'p-mmf', balance: units + interest, date: '2027-01-01' })
+    const before = pot(checked, 'p-mmf', evening)
+    const shown = before.value - before.onTheWay
+    expect(shown - (units + interest)).toBeGreaterThan(N(1_500))
+    const r = matchBalance(checked, 'p-mmf', shown, evening)
+    expect(r.ok).toBe(true)
+    expect(r.notShowing.map((t) => t.amount)).toEqual([N(406_000)])
+    const after = pot(run(checked, { type: 'check', potId: 'p-mmf', balance: shown, date: '2027-01-01' }), 'p-mmf', evening)
+    expect(Math.abs(after.value - before.value)).toBeLessThanOrEqual(1)
+  })
+
   it('says what looks wrong when it does not match', () => {
     const less = matchBalance(s, 'p-mmf', units + interest - N(300_000), NEW_YEAR)
     expect(less.ok).toBe(false)

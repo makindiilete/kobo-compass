@@ -112,7 +112,7 @@ export function record(state: State, entry: Entry, makeId: (prefix: string) => s
         date,
         time,
         amount: entry.balance,
-        balance: entry.balance,
+        balance: match.posted,
         postedTo,
         seen: mine.filter((t) => t.date > postedTo && !waiting.has(t.id)).map((t) => t.id),
         missing: mine.filter((t) => t.date <= postedTo && waiting.has(t.id)).map((t) => t.id),
@@ -319,6 +319,8 @@ export interface BalanceMatch {
   expected: Kobo
   /** Recent money the balance does not include yet. */
   notShowing: PotTxn[]
+  /** The balance without today's interest, when it has some: what the pot carries on from. */
+  posted: Kobo
   /** What looks wrong, when it does not match. */
   problem?: string
 }
@@ -335,8 +337,8 @@ function recent(txns: PotTxn[], today: IsoDate): PotTxn[] {
 
 function matchOn(state: State, potId: string, balance: Kobo, today: IsoDate): BalanceMatch {
   const pot = potOf(state, potId)
-  if (!pot) return { ok: false, expected: 0, notShowing: [], problem: 'Choose a pot' }
-  // Providers post interest up to the end of yesterday.
+  if (!pot) return { ok: false, expected: 0, notShowing: [], posted: balance, problem: 'Choose a pot' }
+  // Providers post interest up to the end of yesterday; a figure with some of today's in it is right too.
   const view = valuePot(state, pot, today, 0)
   const room = matchTolerance(view.unchecked)
   const over = view.value - balance
@@ -344,12 +346,12 @@ function matchOn(state: State, potId: string, balance: Kobo, today: IsoDate): Ba
   let best: { txns: PotTxn[]; off: number } | undefined
   for (let bits = 0; bits < 2 ** maybe.length; bits += 1) {
     const txns = maybe.filter((_, i) => (bits >> i) & 1)
-    const off = Math.abs(over - txns.reduce((n, t) => n + (t.type === 'deposit' ? t.amount : -t.amount), 0))
-    if (off > room) continue
-    if (!best || txns.length < best.txns.length || (txns.length === best.txns.length && off < best.off)) best = { txns, off }
+    const off = over - txns.reduce((n, t) => n + (t.type === 'deposit' ? t.amount : -t.amount), 0)
+    if (off > room || off < -room - view.perDay) continue
+    if (!best || txns.length < best.txns.length || (txns.length === best.txns.length && Math.abs(off) < Math.abs(best.off))) best = { txns, off }
   }
-  if (best) return { ok: true, expected: view.value, notShowing: best.txns }
-  return { ok: false, expected: view.value, notShowing: [], problem: whatLooksWrong(state, pot, view.txns, over, room, today) }
+  if (best) return { ok: true, expected: view.value, notShowing: best.txns, posted: best.off < -room ? balance + best.off : balance }
+  return { ok: false, expected: view.value, notShowing: [], posted: balance, problem: whatLooksWrong(state, pot, view.txns, over, room, today) }
 }
 
 function whatLooksWrong(state: State, pot: Pot, txns: PotTxn[], over: Kobo, room: Kobo, today: IsoDate): string {
