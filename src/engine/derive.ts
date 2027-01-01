@@ -65,7 +65,8 @@ export interface Derived {
   sim: SimResult
   months: MonthStatement[]
   pots: PotView[]
-  total: { value: Kobo; perDay: Kobo; interest: Kobo }
+  /** `value` is everything that is yours: `landed` (what the providers' apps show now) plus `onTheWay` (sent, not there yet, earning nothing). */
+  total: { value: Kobo; perDay: Kobo; interest: Kobo; landed: Kobo; onTheWay: Kobo }
   nextMove?: LedgerRow
   comingUp: LedgerRow[]
   bills: BillView[]
@@ -90,13 +91,17 @@ export function derive(state: State, now: Date): Derived {
 
   const pots = valuePots(state, today, fraction)
   const open = pots.filter((p) => !p.pot.closed)
+  const value = open.reduce((n, p) => n + p.value, 0)
+  const onTheWay = open.reduce((n, p) => n + p.onTheWay, 0)
   const total = {
-    value: open.reduce((n, p) => n + p.value, 0),
+    value,
+    landed: value - onTheWay,
+    onTheWay,
     perDay: open.reduce((n, p) => n + p.perDay, 0),
     interest: open.reduce((n, p) => n + p.interest, 0),
   }
 
-  const upcoming = sim.ledger.filter((r) => r.date >= today && r.status === 'planned')
+  const upcoming = sim.ledger.filter((r) => r.date >= today && r.status === 'planned' && !isCrumbs(r))
   const nextMove = upcoming.find((r) => r.action)
   const comingUp = upcoming.filter((r) => r.kind !== 'bill').slice(0, 8)
 
@@ -146,6 +151,11 @@ export function derive(state: State, now: Date): Derived {
   }
 }
 
+/** Under ₦5,000 of left-over interest is not worth a transfer, so it is never the next move. */
+function isCrumbs(r: LedgerRow): boolean {
+  return r.kind === 'invest' && Boolean(r.fromFund724) && !r.payout && r.amount < 500_000
+}
+
 /** Today's date, the time and how much of the day has passed, in Lagos (UTC+1, no DST). */
 export function lagosNow(now: Date): { today: IsoDate; time: string; fraction: number } {
   const lagos = new Date(now.getTime() + 60 * 60 * 1000)
@@ -173,7 +183,8 @@ export function planVsReality(state: State, today: IsoDate): PlanVsReality {
   }
   let actual = 0
   for (const t of state.txns) {
-    if (!inPlan.has(t.potId) || t.date > today) continue
+    // Money that settles the plan counts wherever it went; your own money moving between pots never does.
+    if (t.date > today || (t.moveId ? !t.settles : !inPlan.has(t.potId) && !t.settles)) continue
     if (t.type === 'deposit') actual += t.amount
     if (t.type === 'withdraw') actual -= t.amount
   }
@@ -201,7 +212,7 @@ function billView(b: BillPlan, flow: Flow | undefined, plan: Product, cutoff: st
   } else if (b.fromParked > 0) {
     note = 'Paid from your savings waiting in Fund 724'
   } else if (b.viaFund724 > 0) {
-    note = 'Waiting in Fund 724, paid out in minutes'
+    note = 'Set aside in Fund 724, paid out in minutes'
   } else {
     note = 'Paid from the money coming in that day'
   }

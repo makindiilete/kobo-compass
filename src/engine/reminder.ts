@@ -40,7 +40,8 @@ export function reminderMessage(state: State, d: Derived, slot: Slot, time: stri
   } else if (!d.cutoff.earnsToday && slot === 'morning') {
     lines.push('', `Money sent now earns from ${longDate(d.cutoff.earnsFrom)}.`)
   }
-  lines.push('', `All your money: ${naira(d.total.value)} (+${naira(d.total.perDay)} a day)`)
+  lines.push('', `All your money: ${naira(d.total.landed)} (+${naira(d.total.perDay)} a day)`)
+  if (d.total.onTheWay > 0) lines.push(`Plus ${naira(d.total.onTheWay)} on its way, not earning yet.`)
   return lines.join('\n')
 }
 

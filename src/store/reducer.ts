@@ -1,4 +1,5 @@
 import { naira } from '../engine/format'
+import { record, resettle, summarise, type Entry } from '../engine/record'
 import type { Flow, Holiday, Pot, PotTxn, RateEntry, Settings, State } from '../engine/types'
 
 /**
@@ -12,6 +13,10 @@ export type Action =
   | { type: 'cancelFlow'; id: string; reason?: string }
   | { type: 'restoreFlow'; id: string }
   | { type: 'deleteFlow'; id: string }
+  /** What happened, from the "What happened?" form: one answer, one change, one undo. */
+  | { type: 'record'; entry: Entry }
+  /** The provider's app shows this deposit already. */
+  | { type: 'landed'; id: string }
   | { type: 'logTxn'; txn: PotTxn }
   | { type: 'editTxn'; txn: PotTxn }
   | { type: 'deleteTxn'; id: string }
@@ -73,18 +78,28 @@ export function apply(state: State, action: Exclude<Action, { type: 'undo' | 'lo
     case 'deleteFlow': {
       const flow = state.flows.find((f) => f.id === action.id)
       if (!flow) return state
-      const txns = state.txns.map((t) => (t.settles === action.id ? { ...t, settles: undefined } : t))
+      const txns = state.txns.map((t) => (t.settles === action.id ? { ...t, settles: undefined } : t.forBill === action.id ? { ...t, forBill: undefined } : t))
       return log({ ...state, flows: state.flows.filter((f) => f.id !== action.id), txns }, `Deleted ${flow.reason}`)
+    }
+    case 'record': {
+      const next = record(state, action.entry, newId)
+      return next === state ? state : log(next, summarise(state, action.entry))
+    }
+    case 'landed': {
+      const txn = state.txns.find((t) => t.id === action.id)
+      if (!txn) return state
+      const txns = state.txns.map((t) => (t.id === action.id ? { ...t, landed: true } : t))
+      return log({ ...state, txns }, `${naira(txn.amount)} now shows in ${state.pots.find((p) => p.id === txn.potId)?.name ?? 'a pot'}`)
     }
     case 'logTxn':
     case 'editTxn': {
       const editing = action.type === 'editTxn'
       const old = state.txns.find((t) => t.id === action.txn.id)
-      const txns = editing ? state.txns.map((t) => (t.id === action.txn.id ? action.txn : t)) : [...state.txns, action.txn]
+      const txns = editing ? state.txns.map((t) => (t.id === action.txn.id ? action.txn : otherSide(t, action.txn))) : [...state.txns, action.txn]
       let flows = state.flows
-      // An edit that no longer settles a flow puts that flow back to planned.
-      if (old?.settles && old.settles !== action.txn.settles) flows = unsettle(flows, old.settles)
-      if (action.txn.settles) flows = settle(flows, state.pots, action.txn)
+      // An edit that no longer settles a flow puts that flow back to planned, unless something else settles it.
+      if (old?.settles && old.settles !== action.txn.settles) flows = resettle(flows, state.pots, state.txns, txns, old.settles)
+      if (action.txn.settles) flows = resettle(flows, state.pots, state.txns, txns, action.txn.settles)
       const pot = state.pots.find((p) => p.id === action.txn.potId)
       const flow = flows.find((f) => f.id === action.txn.settles)
       const what = action.txn.type === 'statement' ? 'statement check' : action.txn.type
@@ -96,8 +111,10 @@ export function apply(state: State, action: Exclude<Action, { type: 'undo' | 'lo
     case 'deleteTxn': {
       const txn = state.txns.find((t) => t.id === action.id)
       if (!txn) return state
-      const flows = txn.settles ? unsettle(state.flows, txn.settles) : state.flows
-      return log({ ...state, txns: state.txns.filter((t) => t.id !== action.id), flows }, `Deleted ${naira(txn.amount)} ${txn.type} of ${txn.date}`)
+      // A move is one thing with two sides: deleting one side deletes both.
+      const txns = state.txns.filter((t) => t.id !== action.id && !(txn.moveId && t.moveId === txn.moveId))
+      const flows = txn.settles ? resettle(state.flows, state.pots, state.txns, txns, txn.settles) : state.flows
+      return log({ ...state, txns, flows }, `Deleted ${naira(txn.amount)} ${txn.type} of ${txn.date}`)
     }
     case 'savePot': {
       const exists = state.pots.some((p) => p.id === action.pot.id)
@@ -123,19 +140,9 @@ export function apply(state: State, action: Exclude<Action, { type: 'undo' | 'lo
   }
 }
 
-/** Marks the flow a transaction settles as done, with what really happened. */
-function settle(flows: Flow[], pots: Pot[], txn: PotTxn): Flow[] {
-  const pot = pots.find((p) => p.id === txn.potId)
-  return flows.map((f) => {
-    if (f.id !== txn.settles) return f
-    // Salary that arrives early and goes into Fund 724 waits there for the plan date.
-    const parked = Boolean(f.arrivesOn) && pot?.product === 'fund724' && txn.date < f.date
-    return { ...f, status: 'done', actual: { date: txn.date, time: txn.time, amount: txn.amount, parked: parked || undefined } }
-  })
-}
-
-function unsettle(flows: Flow[], flowId: string): Flow[] {
-  return flows.map((f) => (f.id === flowId ? { ...f, status: 'planned', actual: undefined } : f))
+/** The other side of a move follows an edit to its amount, date or time. */
+function otherSide(t: PotTxn, edited: PotTxn): PotTxn {
+  return edited.moveId && t.moveId === edited.moveId ? { ...t, amount: edited.amount, date: edited.date, time: edited.time } : t
 }
 
 function log(state: State, summary: string): State {

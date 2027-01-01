@@ -106,8 +106,20 @@ export interface PotTxn {
   /** For statement checks: interest is posted up to this date (inclusive). */
   postedTo?: IsoDate
   note?: string
-  /** The planned flow this settles, if any. */
+  /** The planned flow this settles, if any. Several transactions can settle one flow (pay split over two pots). */
   settles?: string
+  /** For a deposit into Fund 724: the bill this money is waiting to pay. */
+  forBill?: string
+  /** Your own money moving between two pots: both sides carry the same id, and neither is new money. */
+  moveId?: string
+  /** You confirmed the provider's app already shows this deposit, before its value date. */
+  landed?: boolean
+  /** A statement entered as the pot's whole balance; the interest is worked out from it. */
+  balance?: Kobo
+  /** With `balance`: transactions dated after `postedTo` that the balance already includes. */
+  seen?: string[]
+  /** With `balance`: transactions dated up to `postedTo` that the balance does not show yet. */
+  missing?: string[]
 }
 
 export interface Settings {
